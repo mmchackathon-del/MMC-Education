@@ -1,0 +1,185 @@
+// Module imports and dependencies.
+import type { AppRole, PermissionKey, RoleDefinition } from '../types';
+
+/**
+ * Canonical role definitions mirroring the PostgreSQL roles and role_permissions tables.
+ */
+export const ROLE_DEFINITIONS: Record<AppRole, RoleDefinition> = {
+  super_admin: {
+    key: 'super_admin',
+    labelEn: 'Super Administrator',
+    labelNe: 'सुपर प्रशासक',
+    hierarchyLevel: 100,
+    defaultRedirect: '/dashboard',
+    descriptionEn: 'Platform-wide governance across all institutions and role policies.',
+    descriptionNe: 'सबै संस्था र भूमिका नीतिहरूमा प्लेटफर्मव्यापी व्यवस्थापन।',
+    permissions: [
+      'institutions:manage',
+      'institutions:update_own',
+      'institutions:read',
+      'users:read_all',
+      'users:read_institution',
+      'users:manage_roles',
+      'users:manage_status',
+      'relationships:manage',
+      'profile:read_self',
+      'profile:update_self',
+      'academics:manage',
+      'finance:manage',
+      'roles:read',
+    ],
+  },
+  institution_admin: {
+    key: 'institution_admin',
+    labelEn: 'Institution Administrator',
+    labelNe: 'संस्था प्रशासक',
+    hierarchyLevel: 80,
+    defaultRedirect: '/dashboard',
+    descriptionEn: 'Administrative control over members, statuses, and relationships inside assigned institutions.',
+    descriptionNe: 'तोकिएको संस्थाभित्रका सदस्य, स्थिति र सम्बन्ध व्यवस्थापन।',
+    permissions: [
+      'institutions:update_own',
+      'institutions:read',
+      'users:read_institution',
+      'users:manage_roles',
+      'users:manage_status',
+      'relationships:manage',
+      'profile:read_self',
+      'profile:update_self',
+      'academics:manage',
+      'roles:read',
+    ],
+  },
+  principal: {
+    key: 'principal',
+    labelEn: 'Principal / Head Teacher',
+    labelNe: 'प्रधानाध्यापक',
+    hierarchyLevel: 75,
+    defaultRedirect: '/dashboard',
+    descriptionEn: 'Academic and institutional oversight across assigned school or college branches.',
+    descriptionNe: 'विद्यालय वा कलेजको शैक्षिक तथा सञ्चालन नेतृत्व।',
+    permissions: [
+      'institutions:read',
+      'users:read_institution',
+      'users:manage_roles',
+      'relationships:manage',
+      'profile:read_self',
+      'profile:update_self',
+      'academics:manage',
+      'roles:read',
+    ],
+  },
+  teacher: {
+    key: 'teacher',
+    labelEn: 'Teacher',
+    labelNe: 'शिक्षक',
+    hierarchyLevel: 50,
+    defaultRedirect: '/dashboard/profile',
+    descriptionEn: 'Instructional profile access for assigned subjects, classes, and teaching records.',
+    descriptionNe: 'तोकिएका विषय, कक्षा र शिक्षण विवरणमा पहुँच।',
+    permissions: [
+      'institutions:read',
+      'profile:read_self',
+      'profile:update_self',
+      'academics:manage',
+      'roles:read',
+    ],
+  },
+  academic_staff: {
+    key: 'academic_staff',
+    labelEn: 'Academic Staff',
+    labelNe: 'शैक्षिक कर्मचारी',
+    hierarchyLevel: 45,
+    defaultRedirect: '/dashboard/profile',
+    descriptionEn: 'Supports curriculum planning, libraries, and academic schedule coordination.',
+    descriptionNe: 'पाठ्यक्रम योजना, पुस्तकालय र शैक्षिक तालिका समन्वय।',
+    permissions: [
+      'institutions:read',
+      'profile:read_self',
+      'profile:update_self',
+      'academics:manage',
+      'roles:read',
+    ],
+  },
+  accountant: {
+    key: 'accountant',
+    labelEn: 'Accountant',
+    labelNe: 'लेखापाल',
+    hierarchyLevel: 45,
+    defaultRedirect: '/dashboard/profile',
+    descriptionEn: 'Handles institutional billing, receipts, and financial account records.',
+    descriptionNe: 'संस्थागत शुल्क, रसिद र आर्थिक अभिलेख व्यवस्थापन।',
+    permissions: [
+      'institutions:read',
+      'profile:read_self',
+      'profile:update_self',
+      'finance:manage',
+      'roles:read',
+    ],
+  },
+  parent: {
+    key: 'parent',
+    labelEn: 'Parent / Guardian',
+    labelNe: 'अभिभावक',
+    hierarchyLevel: 20,
+    defaultRedirect: '/dashboard/profile',
+    descriptionEn: 'Access strictly limited to personal profile and verified linked student accounts.',
+    descriptionNe: 'व्यक्तिगत प्रोफाइल र प्रमाणित जोडिएका विद्यार्थी विवरणमा सीमित पहुँच।',
+    permissions: [
+      'institutions:read',
+      'profile:read_self',
+      'profile:update_self',
+      'students:read_linked',
+      'roles:read',
+    ],
+  },
+  student: {
+    key: 'student',
+    labelEn: 'Student',
+    labelNe: 'विद्यार्थी',
+    hierarchyLevel: 10,
+    defaultRedirect: '/dashboard/profile',
+    descriptionEn: 'Default unprivileged role for learners managing their own profile and workspace.',
+    descriptionNe: 'आफ्नो प्रोफाइल र अध्ययन स्थल व्यवस्थापन गर्ने विद्यार्थी भूमिका।',
+    permissions: [
+      'institutions:read',
+      'profile:read_self',
+      'profile:update_self',
+      'roles:read',
+    ],
+  },
+};
+
+/**
+ * Ordered list of all eight roles from highest to lowest privilege level.
+ */
+export const ALL_ROLES: AppRole[] = [
+  'super_admin',
+  'institution_admin',
+  'principal',
+  'teacher',
+  'academic_staff',
+  'accountant',
+  'parent',
+  'student',
+];
+
+/**
+ * Ordered catalog of all system permissions for matrix rendering.
+ */
+export const ALL_PERMISSIONS: { key: PermissionKey; labelEn: string; labelNe: string }[] = [
+  { key: 'institutions:manage', labelEn: 'Manage institutions', labelNe: 'संस्था व्यवस्थापन' },
+  { key: 'institutions:update_own', labelEn: 'Edit own institution', labelNe: 'आफ्नो संस्था सम्पादन' },
+  { key: 'institutions:read', labelEn: 'Read assigned institution', labelNe: 'संस्था विवरण हेर्ने' },
+  { key: 'users:read_all', labelEn: 'View all platform users', labelNe: 'सबै प्रयोगकर्ता हेर्ने' },
+  { key: 'users:read_institution', labelEn: 'View institution members', labelNe: 'संस्था सदस्य हेर्ने' },
+  { key: 'users:manage_roles', labelEn: 'Assign permitted roles', labelNe: 'अनुमति प्राप्त भूमिका तोक्ने' },
+  { key: 'users:manage_status', labelEn: 'Manage account status', labelNe: 'खाता स्थिति व्यवस्थापन' },
+  { key: 'relationships:manage', labelEn: 'Link students & parents', labelNe: 'विद्यार्थी-अभिभावक जोड्ने' },
+  { key: 'profile:read_self', labelEn: 'Read own profile', labelNe: 'आफ्नो प्रोफाइल हेर्ने' },
+  { key: 'profile:update_self', labelEn: 'Edit own profile', labelNe: 'आफ्नो प्रोफाइल सम्पादन' },
+  { key: 'students:read_linked', labelEn: 'View linked students', labelNe: 'जोडिएका विद्यार्थी हेर्ने' },
+  { key: 'academics:manage', labelEn: 'Academic coordination', labelNe: 'शैक्षिक समन्वय' },
+  { key: 'finance:manage', labelEn: 'Financial records', labelNe: 'आर्थिक अभिलेख' },
+  { key: 'roles:read', labelEn: 'View role definitions', labelNe: 'भूमिका परिभाषा हेर्ने' },
+];

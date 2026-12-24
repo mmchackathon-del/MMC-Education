@@ -1,0 +1,203 @@
+// Module imports and dependencies.
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { AlertBanner, AppLink, Button } from '../components';
+import {
+  MessagingPanel,
+  NoticesPanel,
+  NotificationsPanel,
+} from '../features/communication';
+import { useActiveInstitution } from '../hooks/useActiveInstitution';
+import { useAuth } from '../hooks/useAuth';
+import { useLanguage } from '../hooks/useLanguage';
+import { useNotifications } from '../hooks/useNotifications';
+import { getFinanceCommTranslations } from '../locales/financeComm';
+import {
+  fetchAcademicClassesDetailed,
+  type AcademicClassDetailRecord,
+} from '../services/academics';
+import { fetchConversations, fetchNotices } from '../services/communication';
+import type { AppRole, ConversationRecord, NoticeRecord } from '../types';
+import { canPublishNotices } from '../utils/rbac';
+
+/**
+ * Type alias defining CommTab.
+ */
+type CommTab = 'notices' | 'messaging' | 'notifications';
+
+/**
+ * Static tabs configuration mapping.
+ */
+const TABS: readonly CommTab[] = ['notices', 'messaging', 'notifications'];
+
+/**
+ * Role-aware Communication workspace uniting notices, persistent messaging, and notifications.
+ */
+export default function CommunicationPage() {
+  // Shared hooks for language.
+  const { language } = useLanguage();
+  const financeCommT = getFinanceCommTranslations(language);
+  // Shared hooks for auth, active institution, notifications.
+  const { status, profile, user } = useAuth();
+  const { activeInstitutionId, activeInstitution } = useActiveInstitution();
+  const notifications = useNotifications();
+
+  const isConfigured = status !== 'unconfigured';
+  const isPreview = status === 'unconfigured';
+  const role: AppRole = profile?.primary_role ?? 'student';
+  const allowPublish = isPreview || canPublishNotices(role);
+
+  // Component state for active tab, notices, conversations, classes, loading, and 1 more.
+  const [activeTab, setActiveTab] = useState<CommTab>('notices');
+  const [notices, setNotices] = useState<NoticeRecord[]>([]);
+  const [conversations, setConversations] = useState<ConversationRecord[]>([]);
+  const [classes, setClasses] = useState<AcademicClassDetailRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Memoized callback for load workspace.
+  const loadWorkspace = useCallback(async () => {
+    if (!isConfigured || !activeInstitutionId) {
+      setNotices([]);
+      setConversations([]);
+      setClasses([]);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [noticeRows, convRows, classRows] = await Promise.all([
+        fetchNotices(activeInstitutionId).catch(() => []),
+        fetchConversations(activeInstitutionId).catch(() => []),
+        fetchAcademicClassesDetailed(activeInstitutionId).catch(() => []),
+      ]);
+      setNotices(noticeRows);
+      setConversations(convRows);
+      setClasses(classRows);
+    } catch {
+      setLoadError(financeCommT.common.errorGeneric);
+    } finally {
+      setLoading(false);
+    }
+  }, [isConfigured, activeInstitutionId, financeCommT.common.errorGeneric]);
+
+  // Load asynchronous data when dependencies change.
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text)] sm:text-3xl">
+            {financeCommT.communication.title}
+          </h1>
+          <p className="text-sm text-[var(--color-text-secondary)] max-w-2xl">
+            {financeCommT.communication.subtitle}
+          </p>
+          {activeInstitution ? (
+            <p className="text-xs font-medium text-[var(--color-primary)]">
+              {activeInstitution.name}
+            </p>
+          ) : null}
+        </div>
+        {isConfigured && activeInstitutionId ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading}
+            onClick={() => {
+              void loadWorkspace();
+              void notifications.refresh();
+            }}
+          >
+            <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            {financeCommT.common.refresh}
+          </Button>
+        ) : null}
+      </div>
+
+      {isConfigured && !activeInstitutionId ? (
+        <AlertBanner tone="info" title={financeCommT.common.noInstitutionTitle}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{financeCommT.common.noInstitutionBody}</span>
+            <AppLink
+              to="/dashboard/institutions"
+              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+            >
+              {financeCommT.common.openInstitutions}
+            </AppLink>
+          </div>
+        </AlertBanner>
+      ) : null}
+
+      {loadError ? <AlertBanner tone="error">{loadError}</AlertBanner> : null}
+
+      <div
+        role="tablist"
+        aria-label={financeCommT.communication.tabsLabel}
+        className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
+      >
+        {TABS.map((tab) => {
+          const isSelected = activeTab === tab;
+          const badge = tab === 'notifications' && notifications.unreadCount > 0 ? ` (${notifications.unreadCount})` : '';
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveTab(tab)}
+              className={[
+                'min-h-[44px] rounded-[var(--radius-md)] border px-4 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                isSelected
+                  ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-contrast)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]',
+              ].join(' ')}
+            >
+              {financeCommT.communication.tabs[tab]}
+              {badge}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel">
+        {activeTab === 'notices' ? (
+          <NoticesPanel
+            institutionId={activeInstitutionId}
+            currentUserId={user?.id ?? null}
+            canPublish={allowPublish && isConfigured}
+            isConfigured={isConfigured}
+            notices={notices}
+            classes={classes}
+            onRefresh={loadWorkspace}
+          />
+        ) : null}
+
+        {activeTab === 'messaging' ? (
+          <MessagingPanel
+            institutionId={activeInstitutionId}
+            currentUserId={user?.id ?? null}
+            isConfigured={isConfigured}
+            conversations={conversations}
+          />
+        ) : null}
+
+        {activeTab === 'notifications' ? (
+          <NotificationsPanel
+            items={notifications.items}
+            unreadCount={notifications.unreadCount}
+            permission={notifications.permission}
+            isConfigured={isConfigured}
+            onMarkRead={notifications.markRead}
+            onMarkAllRead={notifications.markAllRead}
+            onRequestBrowserPermission={notifications.requestBrowserPermission}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Siksha Nepal — Unified Education Ecosystem for Nepal</title>
+    <meta
+      name="description"
+      content="Bilingual Nepali and English digital platform unifying school management, academics, LMS, examinations, demo fee administration, and school communication across Nepal."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#1B3B6F" />
+    <meta property="og:title" content="Siksha Nepal — Unified Education Ecosystem for Nepal" />
+    <meta
+      property="og:description"
+      content="Bilingual Nepali and English digital platform unifying school management, academics, LMS, examinations, demo fee administration, and school communication across Nepal."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Siksha Nepal" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ne_NP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Siksha Nepal — Unified Education Ecosystem for Nepal" />
+    <meta
+      name="twitter:description"
+      content="Bilingual Nepali and English platform for schools, colleges, teachers, students, and families across Nepal."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Siksha Nepal",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["en", "ne"],
+        "description": "Bilingual digital education ecosystem for schools, higher secondary colleges, and community campuses across Nepal.",
+        "areaServed": {
+          "@type": "Country",
+          "name": "Nepal"
+        }
+      }
+    </script>
+    <script>
+      (function () {
+        try {
+          var storedLang = window.localStorage.getItem('siksha_nepal_lang');
+          if (storedLang === 'ne' || storedLang === 'en') {
+            document.documentElement.setAttribute('lang', storedLang);
+          }
+        } catch (err) {
+          // Ignore storage read errors in restricted environments.
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+/* Map semantic design tokens into Tailwind v4 theme utilities. */
+@theme inline {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
+  --color-primary: var(--color-primary);
+  --color-secondary: var(--color-secondary);
+  --color-canvas: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-muted: var(--color-surface-muted);
+  --color-line: var(--color-border);
+  --color-ink: var(--color-text);
+  --color-ink-secondary: var(--color-text-secondary);
+  --color-ink-muted: var(--color-text-muted);
+}
+
+/* Base document styles ensuring clean typography and zero horizontal overflow. */
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    overflow-x: clip;
+  }
+
+  /* Slightly taller leading for Nepali Devanagari script readability. */
+  html[lang='ne'] {
+    line-height: 1.72;
+  }
+
+  html[lang='ne'] h1,
+  html[lang='ne'] h2,
+  html[lang='ne'] h3 {
+    letter-spacing: 0;
+    line-height: 1.32;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-text);
+    text-wrap: balance;
+  }
+
+  /* High-visibility keyboard focus indicator meeting WCAG AA contrast. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Utility class enforcing tabular numeric alignment in tables and counts. */
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skip navigation link visible strictly when focused via keyboard. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  border-radius: 0 0 var(--radius-md) 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+/* Honor user preferences for reduced motion across all transitions. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean A4 vector PDF print styling for report cards, receipts, and institutional reports. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: 'Noto Sans Devanagari', 'DM Sans', system-ui, sans-serif !important;
+  }
+
+  aside,
+  .app-shell-header,
+  .skip-link,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .report-card-printable,
+  .receipt-printable,
+  .report-printable {
+    border: 1px solid #334155 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    break-inside: avoid;
+  }
+}
+

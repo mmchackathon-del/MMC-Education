@@ -1,0 +1,6 @@
+{
+  "name": "Siksha Nepal",
+  "description": "Bilingual Nepali and English digital platform unifying school management, academics, LMS, examinations, demo fee administration, and school communication across Nepal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
