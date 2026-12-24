@@ -86,6 +86,8 @@ export interface AuthTranslations {
       rateLimited: string;
       oauthDenied: string;
       oauthProviderDisabled: string;
+      oauthPkceMissing: string;
+      oauthCodeExchangeFailed: string;
       sessionMissing: string;
     };
   };
@@ -323,6 +325,10 @@ const authEn: AuthTranslations = {
       oauthDenied: 'Google sign-in was canceled or denied.',
       oauthProviderDisabled:
         'Google sign-in is not enabled yet in the Supabase Authentication provider settings.',
+      oauthPkceMissing:
+        'Your browser could not verify the Google sign-in request (missing PKCE verifier). Ensure you start and finish sign-in on the same site URL and allow browser storage, then try again.',
+      oauthCodeExchangeFailed:
+        'The Google authorization code could not be exchanged for a session (it may have expired or already been used). Please try signing in again.',
       sessionMissing: 'No active sign-in session was returned. Please try signing in again.',
     },
   },
@@ -563,6 +569,10 @@ const authNe: AuthTranslations = {
       rateLimited: 'धेरै पटक प्रयास गरियो। कृपया केही समयपछि फेरि प्रयास गर्नुहोस्।',
       oauthDenied: 'गुगल साइन इन रद्द वा अस्वीकार गरियो।',
       oauthProviderDisabled: 'सुपाबेस प्रमाणीकरण सेटिङ्समा गुगल साइन इन सक्रिय गरिएको छैन।',
+      oauthPkceMissing:
+        'ब्राउजरले गुगल साइन इन अनुरोध प्रमाणित गर्न सकेन। साइन इन एउटै साइट ठेगानाबाट सुरु र पूरा गर्नुहोस् तथा ब्राउजर स्टोरेज खुला राखी फेरि प्रयास गर्नुहोस्।',
+      oauthCodeExchangeFailed:
+        'गुगल प्रमाणीकरण कोडबाट सत्र सिर्जना गर्न सकिएन (कोड म्याद सकिएको वा प्रयोग भइसकेको हुन सक्छ)। कृपया फेरि साइन इन प्रयास गर्नुहोस्।',
       sessionMissing: 'सक्रिय साइन इन सत्र भेटिएन। कृपया फेरि साइन इन प्रयास गर्नुहोस्।',
     },
   },

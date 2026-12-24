@@ -26,6 +26,10 @@ export function resolveAuthErrorMessage(
       return authT.auth.errors.oauthDenied;
     case 'oauth_provider_disabled':
       return authT.auth.errors.oauthProviderDisabled;
+    case 'oauth_pkce_missing':
+      return authT.auth.errors.oauthPkceMissing;
+    case 'oauth_code_exchange_failed':
+      return authT.auth.errors.oauthCodeExchangeFailed;
     case 'session_missing':
       return authT.auth.errors.sessionMissing;
     default:

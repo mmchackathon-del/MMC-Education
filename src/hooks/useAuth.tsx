@@ -60,18 +60,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<InstitutionMembership[]>([]);
   const [linkedStudents, setLinkedStudents] = useState<StudentParentLink[]>([]);
-  // Refs for last fetched uid and sequence token preventing out-of-order state overwrites.
+  // Refs for last fetched uid, sequence token, latest profile, and latest session.
   const lastFetchedUid = useRef<string | null>(null);
   const requestSeq = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
+  const sessionRef = useRef<Session | null>(null);
 
   useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
 
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
   const clearAuthData = useCallback(() => {
     requestSeq.current += 1;
     lastFetchedUid.current = null;
+    profileRef.current = null;
     setProfile(null);
     setMemberships([]);
     setLinkedStudents([]);
@@ -86,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastFetchedUid.current = uid;
       const currentSeq = ++requestSeq.current;
       try {
-        const [nextProfile, nextMemberships, nextLinks] = await Promise.all([
+        const [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
           fetchUserProfile(uid),
           fetchOwnMemberships(uid),
           fetchStudentParentLinks(),
@@ -94,20 +100,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (currentSeq !== requestSeq.current) {
           return null;
         }
-        setProfile(nextProfile);
+        const nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : profileRef.current;
+        const nextMemberships = membershipsRes.status === 'fulfilled' ? membershipsRes.value : [];
+        const nextLinks = linksRes.status === 'fulfilled' ? linksRes.value : [];
+
+        setProfile(nextProfile ?? null);
         setMemberships(nextMemberships);
         setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
+
+        // If the profile fetch failed, allow a subsequent retry while keeping the active session signed in.
+        if (profileRes.status === 'rejected') {
+          lastFetchedUid.current = null;
+        }
 
         if (nextProfile && !isAccountAccessible(nextProfile.account_status)) {
           setStatus('disabled');
         } else {
           setStatus('authenticated');
         }
-        return nextProfile;
+        return nextProfile ?? null;
       } catch {
         if (currentSeq === requestSeq.current) {
           lastFetchedUid.current = null;
-          setStatus('error');
+          // Preserve authenticated state whenever a valid Supabase session is active.
+          setStatus(sessionRef.current?.user ? 'authenticated' : 'error');
         }
         return null;
       }
@@ -130,10 +146,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (error) {
         clearAuthData();
+        sessionRef.current = null;
         setSession(null);
         setStatus('error');
         return;
       }
+      sessionRef.current = data.session;
       setSession(data.session);
       if (data.session?.user) {
         void loadUserContext(data.session.user.id);
@@ -147,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) {
         return;
       }
+      sessionRef.current = nextSession;
       setSession(nextSession);
       if (nextSession?.user) {
         const shouldForce =
@@ -164,22 +183,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearAuthData, loadUserContext]);
 
-  // Memoized callback for refresh profile.
+  // Stable callback for refresh profile (reads latest session via ref so callers do not re-trigger effects).
   const refreshProfile = useCallback(
     async (userIdOverride?: string): Promise<UserProfile | null> => {
-      const targetUid = userIdOverride ?? session?.user?.id;
+      const targetUid = userIdOverride ?? sessionRef.current?.user?.id;
       if (!targetUid) {
         return null;
       }
       return loadUserContext(targetUid, true);
     },
-    [session, loadUserContext]
+    [loadUserContext]
   );
 
   // Memoized callback for sign out.
   const signOut = useCallback(async () => {
     await signOutCurrentUser();
     clearAuthData();
+    sessionRef.current = null;
     setSession(null);
     setStatus(APP_ENV.supabaseConfigured ? 'unauthenticated' : 'unconfigured');
   }, [clearAuthData]);

@@ -12,6 +12,7 @@ import { RouterProvider, useRouter } from './hooks/useRouter';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { PublicLayout } from './layouts/PublicLayout';
 import { LandingPage } from './pages/LandingPage';
+import { hasOAuthCallbackParams } from './services/auth';
 import { isDashboardPath, matchKnownRoute } from './utils/routing';
 import { getRouteSeoMeta } from './utils/seo';
 
@@ -137,11 +138,26 @@ function RouteLoadingFallback() {
  */
 function AppRoutes() {
   // Shared hooks for router, language.
-  const { pathname } = useRouter();
+  const { pathname, search, hash, navigate } = useRouter();
   const { language } = useLanguage();
   const matched = matchKnownRoute(pathname);
   const useAuthShell = matched !== null && AUTH_PATHS.has(matched);
   const useDashboardShell = isDashboardPath(pathname) && matched !== null;
+
+  // Forward OAuth callbacks that land on a fallback Site URL (e.g. /) to /auth/callback.
+  useEffect(() => {
+    if (
+      pathname === '/auth/callback' ||
+      pathname === '/reset-password' ||
+      pathname === '/verify-email'
+    ) {
+      return;
+    }
+    const rawHash = hash ? `#${hash}` : '';
+    if (hasOAuthCallbackParams(search, rawHash)) {
+      navigate(`/auth/callback${search}${rawHash}`, { replace: true });
+    }
+  }, [pathname, search, hash, navigate]);
 
   // Sync document title and metadata with current state.
   useEffect(() => {

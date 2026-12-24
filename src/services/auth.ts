@@ -19,6 +19,8 @@ export type AuthErrorCode =
   | 'rate_limited'
   | 'oauth_denied'
   | 'oauth_provider_disabled'
+  | 'oauth_pkce_missing'
+  | 'oauth_code_exchange_failed'
   | 'session_missing'
   | 'unknown';
 
@@ -74,10 +76,120 @@ function normalizeAuthErrorCode(error: { message?: string; status?: number; code
   if (code === 'access_denied' || msg.includes('access_denied') || msg.includes('canceled')) {
     return 'oauth_denied';
   }
+  if (
+    msg.includes('code verifier') ||
+    msg.includes('pkce') && msg.includes('verifier') ||
+    code === 'pkce_code_verifier_missing'
+  ) {
+    return 'oauth_pkce_missing';
+  }
+  if (
+    code === 'bad_oauth_callback' ||
+    code === 'flow_state_not_found' ||
+    code === 'flow_state_expired' ||
+    code === 'invalid_grant' ||
+    msg.includes('invalid flow state') ||
+    msg.includes('flow state') ||
+    msg.includes('authorization code') ||
+    msg.includes('invalid grant')
+  ) {
+    return 'oauth_code_exchange_failed';
+  }
   if (msg.includes('auth session missing') || code === 'session_not_found') {
     return 'session_missing';
   }
   return 'unknown';
+}
+
+/**
+ * Module-level guards preventing duplicate PKCE redirects or double-consumed auth codes.
+ */
+let oauthRedirectInFlight = false;
+let pendingOAuthCallback: Promise<AuthOperationResult> | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      oauthRedirectInFlight = false;
+    }
+  });
+}
+
+/**
+ * Sensitive OAuth parameters stripped from the browser URL once the callback is processed.
+ */
+const OAUTH_URL_PARAMS = [
+  'code',
+  'sb_flow_id',
+  'error',
+  'error_code',
+  'error_description',
+  'access_token',
+  'refresh_token',
+  'provider_token',
+  'provider_refresh_token',
+  'expires_at',
+  'expires_in',
+  'token_type',
+] as const;
+
+/**
+ * Detects whether a URL search or hash string carries Supabase OAuth callback parameters.
+ */
+export function hasOAuthCallbackParams(search: string, hash = ''): boolean {
+  const params = new URLSearchParams(search);
+  const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+  if (params.has('code') || hashParams.has('code')) {
+    return true;
+  }
+  if (hashParams.has('access_token') && hashParams.has('refresh_token')) {
+    return true;
+  }
+  const hasErrorDetail =
+    params.has('error_description') ||
+    params.has('error_code') ||
+    hashParams.has('error_description') ||
+    hashParams.has('error_code');
+  return hasErrorDetail && (params.has('error') || hashParams.has('error'));
+}
+
+/**
+ * Removes sensitive or one-time OAuth query/hash parameters from the active URL bar safely.
+ */
+function scrubOAuthUrlParams(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const url = new URL(window.location.href);
+    let mutated = false;
+    for (const key of OAUTH_URL_PARAMS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        mutated = true;
+      }
+    }
+    if (url.hash && url.hash.length > 1) {
+      const hashParams = new URLSearchParams(url.hash.slice(1));
+      let hashMutated = false;
+      for (const key of OAUTH_URL_PARAMS) {
+        if (hashParams.has(key)) {
+          hashParams.delete(key);
+          hashMutated = true;
+        }
+      }
+      if (hashMutated) {
+        const remaining = hashParams.toString();
+        url.hash = remaining ? `#${remaining}` : '';
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {
+    // Ignore history API errors in restricted browsing contexts.
+  }
 }
 
 /**
@@ -154,10 +266,14 @@ export async function signInWithGoogle(nextPath?: string | null): Promise<AuthOp
   if (!supabase) {
     return { ok: false, errorCode: 'not_configured', errorMessage: 'not_configured' };
   }
+  if (oauthRedirectInFlight) {
+    return { ok: true };
+  }
   const redirectTo = buildRedirectUrl('/auth/callback');
   if (!redirectTo) {
     return { ok: false, errorCode: 'unknown', errorMessage: 'unknown' };
   }
+  oauthRedirectInFlight = true;
   savePendingAuthRedirect(nextPath);
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -169,6 +285,7 @@ export async function signInWithGoogle(nextPath?: string | null): Promise<AuthOp
     },
   });
   if (error) {
+    oauthRedirectInFlight = false;
     const errorCode = normalizeAuthErrorCode(error);
     return { ok: false, errorCode, errorMessage: errorCode };
   }
@@ -176,52 +293,72 @@ export async function signInWithGoogle(nextPath?: string | null): Promise<AuthOp
 }
 
 /**
- * Completes the PKCE OAuth redirect callback and normalizes provider errors cleanly.
+ * Completes the PKCE OAuth redirect callback once, normalizes errors safely, and cleans URL params.
  */
-export async function completeOAuthCallback(): Promise<AuthOperationResult> {
-  if (!supabase) {
-    return { ok: false, errorCode: 'not_configured', errorMessage: 'not_configured' };
-  }
-  if (typeof window === 'undefined') {
-    return { ok: false, errorCode: 'unknown', errorMessage: 'unknown' };
+export function completeOAuthCallback(): Promise<AuthOperationResult> {
+  if (pendingOAuthCallback) {
+    return pendingOAuthCallback;
   }
 
-  const params = new URLSearchParams(window.location.search);
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const providerError = params.get('error') ?? hashParams.get('error');
-  const providerErrorDesc =
-    params.get('error_description') ?? hashParams.get('error_description') ?? '';
+  const run = async (): Promise<AuthOperationResult> => {
+    if (!supabase) {
+      return { ok: false, errorCode: 'not_configured', errorMessage: 'not_configured' };
+    }
+    if (typeof window === 'undefined') {
+      return { ok: false, errorCode: 'unknown', errorMessage: 'unknown' };
+    }
 
-  if (providerError) {
-    const errorCode = normalizeAuthErrorCode({
-      code: providerError,
-      message: providerErrorDesc,
-    });
-    return { ok: false, errorCode, errorMessage: errorCode };
-  }
+    const initialParams = new URLSearchParams(window.location.search);
+    const initialHashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const providerError = initialParams.get('error') ?? initialHashParams.get('error');
+    const providerErrorCode =
+      initialParams.get('error_code') ?? initialHashParams.get('error_code') ?? '';
+    const providerErrorDesc =
+      initialParams.get('error_description') ?? initialHashParams.get('error_description') ?? '';
 
-  // Supabase client automatically handles detectSessionInUrl for PKCE codes,
-  // so verify the resulting session first to prevent double-consuming one-time codes.
-  const { data: existingSessionData, error: sessionError } = await supabase.auth.getSession();
-  if (existingSessionData.session?.user) {
-    return { ok: true, userId: existingSessionData.session.user.id };
-  }
-  if (sessionError) {
-    const errorCode = normalizeAuthErrorCode(sessionError);
-    return { ok: false, errorCode, errorMessage: errorCode };
-  }
-
-  const code = params.get('code');
-  if (code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) {
-      const errorCode = normalizeAuthErrorCode(error);
+    if (providerError || providerErrorCode) {
+      scrubOAuthUrlParams();
+      const errorCode = normalizeAuthErrorCode({
+        code: providerErrorCode || providerError || undefined,
+        message: providerErrorDesc,
+      });
       return { ok: false, errorCode, errorMessage: errorCode };
     }
-    return { ok: true, userId: data.user?.id };
-  }
 
-  return { ok: false, errorCode: 'session_missing', errorMessage: 'session_missing' };
+    // Supabase client automatically handles detectSessionInUrl for PKCE codes during initialization,
+    // so await getSession() first to prevent double-consuming one-time authorization codes.
+    const { data: existingSessionData, error: sessionError } = await supabase.auth.getSession();
+    if (existingSessionData.session?.user) {
+      scrubOAuthUrlParams();
+      return { ok: true, userId: existingSessionData.session.user.id };
+    }
+    if (sessionError) {
+      scrubOAuthUrlParams();
+      const errorCode = normalizeAuthErrorCode(sessionError);
+      return { ok: false, errorCode, errorMessage: errorCode };
+    }
+
+    // Check live query params in case detectSessionInUrl already stripped the consumed code.
+    const currentParams = new URLSearchParams(window.location.search);
+    const code = currentParams.get('code');
+    if (code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      scrubOAuthUrlParams();
+      if (error) {
+        const errorCode = normalizeAuthErrorCode(error);
+        return { ok: false, errorCode, errorMessage: errorCode };
+      }
+      return { ok: true, userId: data.user?.id };
+    }
+
+    scrubOAuthUrlParams();
+    return { ok: false, errorCode: 'session_missing', errorMessage: 'session_missing' };
+  };
+
+  pendingOAuthCallback = run().finally(() => {
+    pendingOAuthCallback = null;
+  });
+  return pendingOAuthCallback;
 }
 
 /**

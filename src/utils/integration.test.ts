@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { canViewPlatformAuditLogs } from './rbac';
+import { getAuthTranslations } from '../locales/auth';
+import { hasOAuthCallbackParams } from '../services/auth';
+import { resolveAuthErrorMessage } from './authErrors';
 
 /**
  * Module constant for root.
@@ -98,4 +101,51 @@ test('verifies Stage 3 communication wiring, email resend errors, and reactive q
   );
   assert.equal(protectedRoute.includes('${pathname}${search}'), true);
 });
+
+// Verify: detects OAuth callback params accurately without matching ordinary query parameters.
+test('detects OAuth callback parameters safely', () => {
+  assert.equal(hasOAuthCallbackParams('?code=abc123', ''), true);
+  assert.equal(hasOAuthCallbackParams('?error=access_denied&error_description=Canceled', ''), true);
+  assert.equal(hasOAuthCallbackParams('?error_code=bad_oauth_callback&error=server_error', ''), true);
+  assert.equal(hasOAuthCallbackParams('', '#access_token=t1&refresh_token=r1'), true);
+  assert.equal(hasOAuthCallbackParams('', '#error=access_denied&error_description=Denied'), true);
+  assert.equal(hasOAuthCallbackParams('?tab=notifications', ''), false);
+  assert.equal(hasOAuthCallbackParams('?next=/dashboard/lms', ''), false);
+  assert.equal(hasOAuthCallbackParams('', '#services'), false);
+});
+
+// Verify: resolves PKCE and authorization code exchange errors to localized actionable messages.
+test('resolves OAuth PKCE and exchange error codes in English and Nepali', () => {
+  const en = getAuthTranslations('en');
+  const ne = getAuthTranslations('ne');
+  assert.equal(resolveAuthErrorMessage('oauth_pkce_missing', en), en.auth.errors.oauthPkceMissing);
+  assert.equal(
+    resolveAuthErrorMessage('oauth_code_exchange_failed', en),
+    en.auth.errors.oauthCodeExchangeFailed
+  );
+  assert.equal(resolveAuthErrorMessage('oauth_pkce_missing', ne), ne.auth.errors.oauthPkceMissing);
+  assert.equal(
+    resolveAuthErrorMessage('oauth_code_exchange_failed', ne),
+    ne.auth.errors.oauthCodeExchangeFailed
+  );
+});
+
+// Verify: protects OAuth callback execution from self-cancellation and secondary query failures.
+test('guards OAuth callback lifecycle and auth context against session loss', () => {
+  const callbackPage = fs.readFileSync(path.join(ROOT, 'src/pages/AuthCallbackPage.tsx'), 'utf8');
+  assert.equal(callbackPage.includes('mountedRef.current'), true);
+  assert.equal(callbackPage.includes('completeOAuthCallback()'), true);
+  assert.equal(callbackPage.includes('let active = true;'), false);
+  assert.equal(callbackPage.includes('}, []);'), true);
+
+  const authHook = fs.readFileSync(path.join(ROOT, 'src/hooks/useAuth.tsx'), 'utf8');
+  assert.equal(authHook.includes('Promise.allSettled'), true);
+  assert.equal(authHook.includes('sessionRef.current'), true);
+  assert.equal(authHook.includes('[loadUserContext]'), true);
+
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.equal(app.includes('hasOAuthCallbackParams'), true);
+  assert.equal(app.includes('/auth/callback${search}${rawHash}'), true);
+});
+
 

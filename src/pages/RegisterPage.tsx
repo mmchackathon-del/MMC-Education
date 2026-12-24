@@ -1,5 +1,5 @@
 // Module imports and dependencies.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import {
   AlertBanner,
@@ -25,7 +25,7 @@ import { getRoleRedirectPath } from '../utils/rbac';
 export function RegisterPage() {
   // Shared hooks for language, auth, router.
   const { language } = useLanguage();
-  const { navigate } = useRouter();
+  const { navigate, search } = useRouter();
   const { status, profile, refreshProfile } = useAuth();
   const authT = getAuthTranslations(language);
 
@@ -45,13 +45,14 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const googleStartRef = useRef(false);
 
   const strength = evaluatePasswordStrength(password);
 
   // Redirect already-authenticated users to their assigned workspace.
   useEffect(() => {
-    if (status === 'authenticated' && profile) {
-      navigate(getRoleRedirectPath(profile.primary_role), { replace: true });
+    if (status === 'authenticated') {
+      navigate(getRoleRedirectPath(profile?.primary_role ?? 'student'), { replace: true });
     }
   }, [status, profile, navigate]);
 
@@ -101,10 +102,16 @@ export function RegisterPage() {
 
   // Handles Google OAuth registration/sign-in via Supabase PKCE redirect.
   const handleGoogleSignUp = async () => {
+    if (googleStartRef.current || submitting) {
+      return;
+    }
+    googleStartRef.current = true;
     setErrors({});
     setGoogleLoading(true);
-    const result = await signInWithGoogle('/dashboard/profile');
+    const requestedNext = new URLSearchParams(search).get('next');
+    const result = await signInWithGoogle(requestedNext || '/dashboard/profile');
     if (!result.ok) {
+      googleStartRef.current = false;
       setGoogleLoading(false);
       setErrors({ auth: resolveAuthErrorMessage(result.errorCode, authT) });
     }

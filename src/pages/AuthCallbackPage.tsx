@@ -27,6 +27,23 @@ export function AuthCallbackPage() {
   // Component state for callback error and completion guard.
   const [errorText, setErrorText] = useState<string | null>(null);
   const startedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const authTRef = useRef(authT);
+  const navigateRef = useRef(navigate);
+  const refreshProfileRef = useRef(refreshProfile);
+
+  useEffect(() => {
+    authTRef.current = authT;
+    navigateRef.current = navigate;
+    refreshProfileRef.current = refreshProfile;
+  }, [authT, navigate, refreshProfile]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (startedRef.current) {
@@ -34,35 +51,30 @@ export function AuthCallbackPage() {
     }
     startedRef.current = true;
 
-    let active = true;
-    completeOAuthCallback()
+    void completeOAuthCallback()
       .then(async (result) => {
-        if (!active) {
+        if (!mountedRef.current) {
           return;
         }
         if (!result.ok || !result.userId) {
-          setErrorText(resolveAuthErrorMessage(result.errorCode, authT));
+          setErrorText(resolveAuthErrorMessage(result.errorCode, authTRef.current));
           return;
         }
-        const profile = await refreshProfile(result.userId);
-        if (!active) {
+        const profile = await refreshProfileRef.current(result.userId);
+        if (!mountedRef.current) {
           return;
         }
         const fallback = getRoleRedirectPath(profile?.primary_role ?? 'student');
         const target = consumePendingAuthRedirect(fallback);
         // Strip one-time PKCE code or provider hash params before entering the workspace.
-        navigate(target, { replace: true });
+        navigateRef.current(target, { replace: true });
       })
       .catch(() => {
-        if (active) {
-          setErrorText(authT.auth.errors.genericAuthError);
+        if (mountedRef.current) {
+          setErrorText(authTRef.current.auth.errors.genericAuthError);
         }
       });
-
-    return () => {
-      active = false;
-    };
-  }, [authT, navigate, refreshProfile]);
+  }, []);
 
   return (
     <AuthLayout

@@ -1,5 +1,5 @@
 // Module imports and dependencies.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertBanner,
   AppLink,
@@ -36,13 +36,14 @@ export function LoginPage() {
   const [authError, setAuthError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const googleStartRef = useRef(false);
 
   const getRequestedNextPath = () => new URLSearchParams(search).get('next');
 
   // Redirect already-authenticated sessions straight to their authorized workspace.
   useEffect(() => {
-    if (status === 'authenticated' && profile) {
-      const fallback = getRoleRedirectPath(profile.primary_role);
+    if (status === 'authenticated') {
+      const fallback = getRoleRedirectPath(profile?.primary_role ?? 'student');
       const target = sanitizeRedirectPath(new URLSearchParams(search).get('next'), fallback);
       navigate(target, { replace: true });
     }
@@ -78,10 +79,15 @@ export function LoginPage() {
 
   // Handles Google OAuth sign-in via Supabase PKCE redirect.
   const handleGoogleSignIn = async () => {
+    if (googleStartRef.current || submitting) {
+      return;
+    }
+    googleStartRef.current = true;
     setAuthError(undefined);
     setGoogleLoading(true);
     const result = await signInWithGoogle(getRequestedNextPath());
     if (!result.ok) {
+      googleStartRef.current = false;
       setGoogleLoading(false);
       setAuthError(resolveAuthErrorMessage(result.errorCode, authT));
     }
