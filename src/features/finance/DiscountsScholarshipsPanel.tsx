@@ -20,37 +20,39 @@ import { formatNpr } from '../../utils/finance';
  * Props contract for DiscountsScholarshipsPanel.
  */
 interface DiscountsScholarshipsPanelProps {
+  isDemoMode?: boolean;
   canManage: boolean;
   discounts: FeeDiscountRecord[];
   scholarships: ScholarshipRecord[];
-  onCreateDemoDiscount: (input: {
+  onCreateDiscount: (input: {
     name: string;
     valueType: DiscountValueType;
     value: number;
-  }) => void;
-  onCreateDemoScholarship: (input: {
+  }) => Promise<void> | void;
+  onCreateScholarship: (input: {
     name: string;
     valueType: DiscountValueType;
     value: number;
     budgetNpr: number | null;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 /**
- * Displays and simulates institution discount concession rules and scholarships in Demo Mode.
+ * Displays and manages institution discount concession rules and scholarships.
  */
 export function DiscountsScholarshipsPanel({
+  isDemoMode = false,
   canManage,
   discounts,
   scholarships,
-  onCreateDemoDiscount,
-  onCreateDemoScholarship,
+  onCreateDiscount,
+  onCreateScholarship,
 }: DiscountsScholarshipsPanelProps) {
   // Shared hooks for language.
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
 
-  // Component state for disc name, disc type, disc value, sch name, sch type, and 3 more.
+  // Component state for disc/scholarship forms and submitting guards.
   const [discName, setDiscName] = useState('');
   const [discType, setDiscType] = useState<DiscountValueType>('percentage');
   const [discValue, setDiscValue] = useState('');
@@ -58,39 +60,50 @@ export function DiscountsScholarshipsPanel({
   const [schType, setSchType] = useState<DiscountValueType>('percentage');
   const [schValue, setSchValue] = useState('');
   const [schBudget, setSchBudget] = useState('');
+  const [savingDisc, setSavingDisc] = useState(false);
+  const [savingSch, setSavingSch] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
     null
   );
 
   // Handles save discount event.
-  const handleSaveDiscount = (e: FormEvent) => {
+  const handleSaveDiscount = async (e: FormEvent) => {
     e.preventDefault();
-    if (!canManage) return;
+    if (!canManage || savingDisc) return;
     setFeedback(null);
+    setSavingDisc(true);
     try {
-      onCreateDemoDiscount({
+      await onCreateDiscount({
         name: discName,
         valueType: discType,
         value: Number(discValue),
       });
       setDiscName('');
       setDiscValue('');
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setSavingDisc(false);
     }
   };
 
   // Handles save scholarship event.
-  const handleSaveScholarship = (e: FormEvent) => {
+  const handleSaveScholarship = async (e: FormEvent) => {
     e.preventDefault();
-    if (!canManage) return;
+    if (!canManage || savingSch) return;
     setFeedback(null);
+    setSavingSch(true);
     try {
-      onCreateDemoScholarship({
+      await onCreateScholarship({
         name: schName,
         valueType: schType,
         value: Number(schValue),
@@ -99,12 +112,19 @@ export function DiscountsScholarshipsPanel({
       setSchName('');
       setSchValue('');
       setSchBudget('');
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setSavingSch(false);
     }
   };
 
@@ -115,7 +135,9 @@ export function DiscountsScholarshipsPanel({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SurfaceCard className="space-y-4">
           <h2 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.concessions.discountsList}
+            {isDemoMode
+              ? financeCommT.finance.concessions.discountsList
+              : financeCommT.finance.live.concessions.discountsList}
           </h2>
           {canManage ? (
             <form onSubmit={handleSaveDiscount} className="space-y-3 border-b border-[var(--color-border)] pb-4">
@@ -148,13 +170,21 @@ export function DiscountsScholarshipsPanel({
                   onChange={(e) => setDiscValue(e.target.value)}
                 />
               </div>
-              <Button type="submit">{financeCommT.finance.concessions.saveDiscount}</Button>
+              <Button type="submit" disabled={savingDisc}>
+                {savingDisc
+                  ? financeCommT.common.saving
+                  : isDemoMode
+                    ? financeCommT.finance.concessions.saveDiscount
+                    : financeCommT.finance.live.concessions.saveDiscount}
+              </Button>
             </form>
           ) : null}
 
           {discounts.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">
-              {financeCommT.finance.concessions.emptyDiscounts}
+              {isDemoMode
+                ? financeCommT.finance.concessions.emptyDiscounts
+                : financeCommT.finance.live.concessions.emptyDiscounts}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
@@ -177,7 +207,9 @@ export function DiscountsScholarshipsPanel({
 
         <SurfaceCard className="space-y-4">
           <h2 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.concessions.scholarshipsList}
+            {isDemoMode
+              ? financeCommT.finance.concessions.scholarshipsList
+              : financeCommT.finance.live.concessions.scholarshipsList}
           </h2>
           {canManage ? (
             <form onSubmit={handleSaveScholarship} className="space-y-3 border-b border-[var(--color-border)] pb-4">
@@ -219,13 +251,21 @@ export function DiscountsScholarshipsPanel({
                   onChange={(e) => setSchBudget(e.target.value)}
                 />
               </div>
-              <Button type="submit">{financeCommT.finance.concessions.saveScholarship}</Button>
+              <Button type="submit" disabled={savingSch}>
+                {savingSch
+                  ? financeCommT.common.saving
+                  : isDemoMode
+                    ? financeCommT.finance.concessions.saveScholarship
+                    : financeCommT.finance.live.concessions.saveScholarship}
+              </Button>
             </form>
           ) : null}
 
           {scholarships.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">
-              {financeCommT.finance.concessions.emptyScholarships}
+              {isDemoMode
+                ? financeCommT.finance.concessions.emptyScholarships
+                : financeCommT.finance.live.concessions.emptyScholarships}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">

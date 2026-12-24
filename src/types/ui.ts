@@ -36,7 +36,9 @@ export type InquiryFormErrors = Partial<Record<keyof InquiryFormValues, string>>
 export interface AppEnvironmentConfig {
   appName: string;
   appEnv: string;
+  isProduction: boolean;
   supabaseUrl: string;
   supabaseAnonKeyPresent: boolean;
   supabaseConfigured: boolean;
+  allowDemoMode: boolean;
 }

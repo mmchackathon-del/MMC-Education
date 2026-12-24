@@ -26,6 +26,7 @@ import type {
   InstitutionMemberRow,
   NoticeRecord,
 } from '../types';
+import { APP_ENV } from '../config/env';
 import { canPublishNotices, canViewInstitutionsWorkspace } from '../utils/rbac';
 
 /**
@@ -53,7 +54,7 @@ export default function CommunicationPage() {
   const notifications = useNotifications();
 
   const isConfigured = status !== 'unconfigured';
-  const isPreview = status === 'unconfigured';
+  const isPreview = APP_ENV.allowDemoMode && status === 'unconfigured';
   const role: AppRole = profile?.primary_role ?? 'student';
   const allowPublish = isPreview || (Boolean(profile) && canPublishNotices(role));
 

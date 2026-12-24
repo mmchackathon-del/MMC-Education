@@ -11,6 +11,9 @@ import {
   fetchDashboardRoleHighlights,
   type DashboardRoleHighlights,
 } from '../../services/dashboard';
+import { fetchStudentFeeAccounts } from '../../services/finance';
+import type { StudentFeeAccountRecord } from '../../types';
+import { formatNpr } from '../../utils/finance';
 import { QuickActionLinks } from './QuickActionLinks';
 
 /**
@@ -25,24 +28,29 @@ export function ParentDashboard() {
   const isLive = configured && status === 'authenticated';
 
   const [highlights, setHighlights] = useState<DashboardRoleHighlights | null>(null);
+  const [feeAccounts, setFeeAccounts] = useState<StudentFeeAccountRecord[]>([]);
 
   useEffect(() => {
     if (!isLive || linkedStudents.length === 0) {
       setHighlights(null);
+      setFeeAccounts([]);
       return;
     }
     let active = true;
     const childIds = linkedStudents.map((l) => l.student_user_id);
-    fetchDashboardRoleHighlights({
-      institutionId: activeInstitutionId,
-      studentUserIds: childIds,
-    })
-      .then((res) => {
-        if (active) setHighlights(res);
-      })
-      .catch(() => {
-        if (active) setHighlights(null);
-      });
+    Promise.all([
+      fetchDashboardRoleHighlights({
+        institutionId: activeInstitutionId,
+        studentUserIds: childIds,
+      }).catch(() => null),
+      activeInstitutionId
+        ? fetchStudentFeeAccounts(activeInstitutionId).catch(() => [])
+        : Promise.resolve([]),
+    ]).then(([res, accounts]) => {
+      if (!active) return;
+      setHighlights(res);
+      setFeeAccounts(accounts);
+    });
     return () => {
       active = false;
     };
@@ -52,6 +60,12 @@ export function ParentDashboard() {
     highlights?.attendanceRatePercent !== null && highlights?.attendanceRatePercent !== undefined
       ? `${highlights.attendanceRatePercent}%`
       : '—';
+
+  const activeFeeAccounts = feeAccounts.filter((acc) => acc.status !== 'cancelled');
+  const outstandingBalance = activeFeeAccounts.reduce(
+    (sum, acc) => sum + Number(acc.balance_npr || 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -79,7 +93,7 @@ export function ParentDashboard() {
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.outstandingFees}
-          value="—"
+          value={isLive ? formatNpr(outstandingBalance) : '—'}
           hint={workspaceT.common.liveRecordsLabel}
           icon={CreditCard}
         />
@@ -157,19 +171,21 @@ export function ParentDashboard() {
           )}
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[var(--color-text)]">
-              {workspaceT.dashboards.sections.feeOverview}
-            </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-info)]">
-              {language === 'ne' ? 'नमुना विवरण' : 'Preview'}
-            </span>
-          </div>
-          <p className="text-xs text-[var(--color-text-secondary)]">
-            {language === 'ne'
-              ? 'अनलाइन शुल्क भुक्तानी हाल जडान गरिएको छैन। शुल्क संरचना हेर्न आर्थिक पृष्ठ खोल्नुहोस्।'
-              : 'Online fee payments are not yet connected. Open Finance & Fees to review sample fee structures.'}
-          </p>
+          <h3 className="text-sm font-bold text-[var(--color-text)]">
+            {workspaceT.dashboards.sections.feeOverview}
+          </h3>
+          {activeFeeAccounts.length > 0 ? (
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              {workspaceT.dashboards.metrics.outstandingFees}:{' '}
+              <span className="font-mono font-semibold text-[var(--color-text)]">
+                {formatNpr(outstandingBalance)}
+              </span>
+            </p>
+          ) : (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {workspaceT.dashboards.emptyStates.noFees}
+            </p>
+          )}
         </SurfaceCard>
       </div>
     </div>

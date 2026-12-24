@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { AlertBanner, Button, SectionHeading, SurfaceCard } from '../components';
+import { APP_ENV } from '../config/env';
 import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
@@ -37,11 +38,16 @@ export function AuditLogsPage() {
   const [query, setQuery] = useState('');
 
   const isLive = configured && status === 'authenticated';
+  const isPreviewDemo = APP_ENV.allowDemoMode && status === 'unconfigured';
 
   // Memoized callback for load audit.
   const loadAudit = useCallback(async () => {
-    if (!isLive) {
+    if (isPreviewDemo) {
       setEntries(getSamplePreviewAuditEntries());
+      return;
+    }
+    if (!isLive) {
+      setEntries([]);
       return;
     }
     setLoading(true);
@@ -62,7 +68,7 @@ export function AuditLogsPage() {
     } finally {
       setLoading(false);
     }
-  }, [isLive, activeInstitutionId, language]);
+  }, [isLive, isPreviewDemo, activeInstitutionId, language]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -97,7 +103,7 @@ export function AuditLogsPage() {
         </Button>
       </div>
 
-      {!isLive ? (
+      {isPreviewDemo ? (
         <AlertBanner tone="info">{platformT.audit.previewNotice}</AlertBanner>
       ) : null}
 

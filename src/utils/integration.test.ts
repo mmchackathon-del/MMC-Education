@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { canViewPlatformAuditLogs } from './rbac';
+import { isProductionEnvironment } from '../config/env';
 import { getAuthTranslations } from '../locales/auth';
 import { hasOAuthCallbackParams } from '../services/auth';
 import { resolveAuthErrorMessage } from './authErrors';
@@ -62,6 +63,7 @@ test('verifies deployment SEO, security headers, and zero payment gateway artifa
 
   const envFile = fs.readFileSync(path.join(ROOT, 'src/config/env.ts'), 'utf8');
   assert.equal(envFile.includes('!import.meta.env?.PROD'), true);
+  assert.equal(envFile.includes('allowDemoMode: !isProduction && !supabaseConfigured'), true);
 
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.equal(Array.isArray(vercel.rewrites), true);
@@ -100,6 +102,7 @@ test('verifies Stage 3 communication wiring, email resend errors, and reactive q
     'utf8'
   );
   assert.equal(protectedRoute.includes('${pathname}${search}'), true);
+  assert.equal(protectedRoute.includes('APP_ENV.allowDemoMode && allowUnconfiguredPreview'), true);
 });
 
 // Verify: detects OAuth callback params accurately without matching ordinary query parameters.
@@ -141,7 +144,8 @@ test('guards OAuth callback lifecycle and auth context against session loss', ()
   const authHook = fs.readFileSync(path.join(ROOT, 'src/hooks/useAuth.tsx'), 'utf8');
   assert.equal(authHook.includes('Promise.allSettled'), true);
   assert.equal(authHook.includes('sessionRef.current'), true);
-  assert.equal(authHook.includes('[loadUserContext]'), true);
+  assert.equal(authHook.includes('inFlightPromise.current'), true);
+  assert.equal(authHook.includes('[clearAuthData, loadUserContext]'), true);
 
   const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
   assert.equal(app.includes('hasOAuthCallbackParams'), true);
@@ -158,6 +162,7 @@ test('verifies migration 0010 and eliminates demo identity or role fallbacks for
   assert.equal(m10.includes('GRANT EXECUTE ON FUNCTION public.ensure_own_profile() TO authenticated'), true);
   assert.equal(m10.includes("'student', 'pending'"), true);
   assert.equal(m10.includes('INSERT INTO public.profiles'), true);
+  assert.equal(m10.includes('CREATE POLICY profiles_insert_own ON public.profiles'), true);
 
   const profilePage = fs.readFileSync(path.join(ROOT, 'src/pages/ProfilePage.tsx'), 'utf8');
   assert.equal(profilePage.includes('authT.auth.emailPlaceholder'), false);
@@ -169,6 +174,7 @@ test('verifies migration 0010 and eliminates demo identity or role fallbacks for
   );
   assert.equal(overviewPage.includes('isAuthenticated && !profile'), true);
   assert.equal(overviewPage.includes('isUnconfiguredPreview'), true);
+  assert.equal(overviewPage.includes('APP_ENV.allowDemoMode && status === \'unconfigured\''), true);
 
   const commPage = fs.readFileSync(path.join(ROOT, 'src/pages/CommunicationPage.tsx'), 'utf8');
   assert.equal(commPage.includes('Promise.allSettled'), true);
@@ -176,6 +182,45 @@ test('verifies migration 0010 and eliminates demo identity or role fallbacks for
   const usersPage = fs.readFileSync(path.join(ROOT, 'src/pages/UsersManagementPage.tsx'), 'utf8');
   assert.equal(usersPage.includes('Promise.allSettled'), true);
 });
+
+// Verify: production environment disables Demo Mode globally across finance, dashboards, and search.
+test('disables Demo Mode strictly in production and wires finance to live manual ledgers', () => {
+  assert.equal(isProductionEnvironment('production', false), true);
+  assert.equal(isProductionEnvironment('PRODUCTION', false), true);
+  assert.equal(isProductionEnvironment('development', true), true);
+  assert.equal(isProductionEnvironment('development', false), false);
+
+  const financeService = fs.readFileSync(path.join(ROOT, 'src/services/finance.ts'), 'utf8');
+  assert.equal(financeService.includes('FINANCE_DEMO_MODE = true'), false);
+  assert.equal(financeService.includes('fetchInstitutionFinanceSummary'), true);
+  assert.equal(financeService.includes('verifyManualPayment'), true);
+
+  const financePage = fs.readFileSync(path.join(ROOT, 'src/pages/FinancePage.tsx'), 'utf8');
+  assert.equal(financePage.includes("APP_ENV.allowDemoMode && status === 'unconfigured'"), true);
+  assert.equal(financePage.includes('createInitialDemoFinanceState'), true);
+
+  const accountantDash = fs.readFileSync(
+    path.join(ROOT, 'src/features/dashboards/AccountantDashboard.tsx'),
+    'utf8'
+  );
+  assert.equal(accountantDash.includes('APP_ENV.allowDemoMode && !configured'), true);
+  assert.equal(accountantDash.includes('isDemoMode ? <DemoModeBanner /> : null'), true);
+
+  const auditPage = fs.readFileSync(path.join(ROOT, 'src/pages/AuditLogsPage.tsx'), 'utf8');
+  assert.equal(auditPage.includes("APP_ENV.allowDemoMode && status === 'unconfigured'"), true);
+
+  const searchService = fs.readFileSync(path.join(ROOT, 'src/services/search.ts'), 'utf8');
+  assert.equal(searchService.includes('if (APP_ENV.allowDemoMode)'), true);
+
+  const m11 = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/0011_phase11_live_manual_finance.sql'),
+    'utf8'
+  );
+  assert.equal(m11.includes('CREATE POLICY payment_gateway_configs_disabled'), true);
+  assert.equal(m11.includes('GRANT EXECUTE ON FUNCTION public.verify_manual_payment'), true);
+  assert.equal(m11.includes('CREATE POLICY fee_payments_insert_manual ON public.fee_payments'), true);
+});
+
 
 
 

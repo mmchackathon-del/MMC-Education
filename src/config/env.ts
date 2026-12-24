@@ -27,6 +27,11 @@ function isValidPublicEndpoint(url: string): boolean {
   return url.startsWith('https://') || (allowLocalhost && url.startsWith('http://localhost'));
 }
 
+export function isProductionEnvironment(rawAppEnv: string, viteProdFlag: unknown): boolean {
+  const normalized = rawAppEnv.trim().toLowerCase();
+  return normalized === 'production' || Boolean(viteProdFlag);
+}
+
 /**
  * Centralized public runtime configuration for Supabase Auth and PostgreSQL access.
  */
@@ -34,12 +39,18 @@ export const APP_ENV: AppEnvironmentConfig = (() => {
   const supabaseUrl = readPublicEnv('VITE_SUPABASE_URL');
   const supabaseAnonKey = readPublicEnv('VITE_SUPABASE_ANON_KEY');
   const validUrl = isValidPublicEndpoint(supabaseUrl);
+  const viteProd = Boolean(import.meta.env?.PROD);
+  const rawAppEnv = readPublicEnv('VITE_APP_ENV') || (viteProd ? 'production' : 'development');
+  const isProduction = isProductionEnvironment(rawAppEnv, viteProd);
+  const supabaseConfigured = validUrl && supabaseAnonKey.length > 0;
 
   return {
     appName: readPublicEnv('VITE_APP_NAME') || 'Siksha Nepal',
-    appEnv: readPublicEnv('VITE_APP_ENV') || 'development',
+    appEnv: rawAppEnv,
+    isProduction,
     supabaseUrl: validUrl ? supabaseUrl : '',
     supabaseAnonKeyPresent: supabaseAnonKey.length > 0,
-    supabaseConfigured: validUrl && supabaseAnonKey.length > 0,
+    supabaseConfigured,
+    allowDemoMode: !isProduction && !supabaseConfigured,
   };
 })();

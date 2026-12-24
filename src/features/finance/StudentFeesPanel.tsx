@@ -10,6 +10,7 @@ import { formatNpr } from '../../utils/finance';
  * Props contract for StudentFeesPanel.
  */
 interface StudentFeesPanelProps {
+  isDemoMode?: boolean;
   role: AppRole;
   accounts: StudentFeeAccountRecord[];
 }
@@ -27,34 +28,48 @@ const STATUS_BADGE: Record<FeeAccountStatus, string> = {
 };
 
 /**
- * Displays role-scoped sample student fee accounts, concessions, paid amounts, and balances.
+ * Displays role-scoped student fee accounts, concessions, paid amounts, and balances.
  */
-export function StudentFeesPanel({ role, accounts }: StudentFeesPanelProps) {
+export function StudentFeesPanel({
+  isDemoMode = false,
+  role,
+  accounts,
+}: StudentFeesPanelProps) {
   // Shared hooks for language.
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
 
   const heading =
     role === 'student'
-      ? financeCommT.finance.accounts.studentHeading
+      ? isDemoMode
+        ? financeCommT.finance.accounts.studentHeading
+        : financeCommT.finance.live.accounts.studentHeading
       : role === 'parent'
-        ? financeCommT.finance.accounts.parentHeading
-        : financeCommT.finance.accounts.heading;
+        ? isDemoMode
+          ? financeCommT.finance.accounts.parentHeading
+          : financeCommT.finance.live.accounts.parentHeading
+        : isDemoMode
+          ? financeCommT.finance.accounts.heading
+          : financeCommT.finance.live.accounts.heading;
 
   return (
     <SurfaceCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[var(--color-text)]">{heading}</h2>
-          <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-            {financeCommT.finance.demoMode.sampleTag}
-          </span>
+          {isDemoMode ? (
+            <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+              {financeCommT.finance.demoMode.sampleTag}
+            </span>
+          ) : null}
         </div>
 
         {accounts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-center space-y-2">
             <Wallet className="h-8 w-8 text-[var(--color-text-muted)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--color-text)]">
-              {financeCommT.finance.accounts.emptyTitle}
+              {isDemoMode
+                ? financeCommT.finance.accounts.emptyTitle
+                : financeCommT.finance.live.accounts.emptyTitle}
             </p>
           </div>
         ) : (

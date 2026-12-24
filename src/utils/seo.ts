@@ -25,9 +25,9 @@ const ROUTE_TITLES: Record<string, { en: string; ne: string; descEn: string; des
     en: 'Siksha Nepal — Unified Education Ecosystem for Nepal',
     ne: 'शिक्षा नेपाल — नेपालका लागि एकीकृत शिक्षा प्रणाली',
     descEn:
-      'Bilingual Nepali and English digital platform unifying school management, academics, LMS, examinations, demo fee administration, and school communication across Nepal.',
+      'Bilingual Nepali and English digital platform unifying school management, academics, LMS, examinations, fee administration, and school communication across Nepal.',
     descNe:
-      'नेपालभरका विद्यालय र कलेजका लागि प्रशासन, शैक्षिक व्यवस्थापन, सिकाइ प्रणाली, परीक्षा, शुल्क (डेमो) र सञ्चारलाई जोड्ने द्विभाषी डिजिटल प्लेटफर्म।',
+      'नेपालभरका विद्यालय र कलेजका लागि प्रशासन, शैक्षिक व्यवस्थापन, सिकाइ प्रणाली, परीक्षा, शुल्क व्यवस्थापन र सञ्चारलाई जोड्ने द्विभाषी डिजिटल प्लेटफर्म।',
   },
   '/services': {
     en: 'Education Services | Siksha Nepal',
@@ -128,8 +128,8 @@ const ROUTE_TITLES: Record<string, { en: string; ne: string; descEn: string; des
   '/dashboard/finance': {
     en: 'Finance & Fees | Siksha Nepal',
     ne: 'आर्थिक तथा शुल्क | शिक्षा नेपाल',
-    descEn: 'Fee structure preview, sample ledger receipts, and non-transactional financial summaries.',
-    descNe: 'शुल्क संरचना पूर्वावलोकन, नमुना रसिद र गैर-कारोबारी आर्थिक सारांश।',
+    descEn: 'Manage institutional fee structures, student accounts, payment verification, and receipts.',
+    descNe: 'संस्थागत शुल्क संरचना, विद्यार्थी खाता, भुक्तानी प्रमाणीकरण र रसिद व्यवस्थापन।',
   },
   '/dashboard/communication': {
     en: 'Communication & Notices | Siksha Nepal',

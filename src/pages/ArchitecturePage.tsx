@@ -137,7 +137,7 @@ export function ArchitecturePage() {
             </p>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <TextInput
-                id="demo-code"
+                id="arch-code"
                 label={t.architecture.inputSampleLabel}
                 placeholder={t.architecture.inputSamplePlaceholder}
                 helperText={t.architecture.inputSampleHelper}
@@ -145,7 +145,7 @@ export function ArchitecturePage() {
                 onChange={(e) => setSampleCode(e.target.value)}
               />
               <SelectInput
-                id="demo-medium"
+                id="arch-medium"
                 label={t.architecture.selectSampleLabel}
                 value={sampleMedium}
                 onChange={(e) => setSampleMedium(e.target.value)}

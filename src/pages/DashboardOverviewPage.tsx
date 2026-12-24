@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { AlertBanner, AppLink, Button, SectionHeading, SurfaceCard } from '../components';
+import { APP_ENV } from '../config/env';
 import { ALL_ROLES } from '../config/roles';
 import {
   AcademicStaffDashboard,
@@ -64,11 +65,11 @@ export function DashboardOverviewPage() {
   } = useAuth();
   const authT = getAuthTranslations(language);
   const workspaceT = getWorkspaceTranslations(language);
-  // Component state for preview role (used strictly when Supabase is unconfigured).
+  // Component state for preview role (used strictly in non-production unconfigured mode).
   const [previewRole, setPreviewRole] = useState<AppRole>('super_admin');
   const [syncing, setSyncing] = useState(false);
 
-  const isUnconfiguredPreview = status === 'unconfigured';
+  const isUnconfiguredPreview = APP_ENV.allowDemoMode && status === 'unconfigured';
   const isAuthenticated = status === 'authenticated';
 
   if (isAuthenticated && (profileStatus === 'loading' || (!profile && profileStatus === 'idle'))) {

@@ -29,21 +29,26 @@ import { DemoModeBanner } from './DemoModeBanner';
  * Props contract for PaymentsVerificationPanel.
  */
 interface PaymentsVerificationPanelProps {
+  isDemoMode?: boolean;
   canManage: boolean;
   accounts: StudentFeeAccountRecord[];
   payments: FeePaymentRecord[];
   refunds: FeeRefundRecord[];
   auditLogs: FinanceAuditLogRecord[];
-  onRecordDemoPayment: (input: {
-    accountId: string;
+  onRecordPayment: (input: {
+    account: StudentFeeAccountRecord;
     amountNpr: number;
     method: PaymentMethod;
     idempotencyKey: string;
     transactionReference?: string | null;
     notes?: string | null;
-  }) => void;
-  onVerifyDemoPayment: (paymentId: string, approve: boolean) => void;
-  onRefundDemoPayment: (input: { paymentId: string; amountNpr: number; reason: string }) => void;
+  }) => Promise<void> | void;
+  onVerifyPayment: (paymentId: string, approve: boolean) => Promise<void> | void;
+  onRefundPayment: (input: {
+    paymentId: string;
+    amountNpr: number;
+    reason: string;
+  }) => Promise<void> | void;
 }
 
 /**
@@ -64,39 +69,50 @@ const PAYMENT_BADGE: Record<PaymentStatus, string> = {
 };
 
 /**
- * Simulates sample payment recording, verification, and refund previews strictly in Demo Mode.
+ * Displays and verifies manual fee payments, refunds, and financial audit logs.
  */
 export function PaymentsVerificationPanel({
+  isDemoMode = false,
   canManage,
   accounts,
   payments,
   refunds,
   auditLogs,
-  onRecordDemoPayment,
-  onVerifyDemoPayment,
-  onRefundDemoPayment,
+  onRecordPayment,
+  onVerifyPayment,
+  onRefundPayment,
 }: PaymentsVerificationPanelProps) {
   // Shared hooks for language.
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
 
-  // Component state for account id, method, amount, reference, notes, and 6 more.
+  const keyPrefix = isDemoMode ? 'DEMO' : 'PAY';
+  // Component state for form controls and action locks.
   const [accountId, setAccountId] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
-  const [idempotencyKey, setIdempotencyKey] = useState(() => createPaymentIdempotencyKey('DEMO'));
+  const [idempotencyKey, setIdempotencyKey] = useState(() => createPaymentIdempotencyKey(keyPrefix));
   const [filter, setFilter] = useState<PaymentFilter>('all');
   const [refundTargetId, setRefundTargetId] = useState<string | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
     null
   );
 
   const openAccounts = accounts.filter((a) => Number(a.balance_npr) > 0);
   const selectedAccount = accounts.find((a) => a.id === accountId) ?? null;
+
+  const paymentMethodsCopy = isDemoMode
+    ? financeCommT.finance.paymentMethods
+    : financeCommT.finance.live.paymentMethods;
+  const paymentStatusesCopy = isDemoMode
+    ? financeCommT.finance.paymentStatuses
+    : financeCommT.finance.live.paymentStatuses;
 
   // Memoize filtered payments across renders.
   const filteredPayments = useMemo(() => {
@@ -111,13 +127,14 @@ export function PaymentsVerificationPanel({
   }, [payments, filter]);
 
   // Handles record event.
-  const handleRecord = (e: FormEvent) => {
+  const handleRecord = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedAccount || !canManage) return;
+    if (!selectedAccount || !canManage || submitting) return;
     setFeedback(null);
+    setSubmitting(true);
     try {
-      onRecordDemoPayment({
-        accountId: selectedAccount.id,
+      await onRecordPayment({
+        account: selectedAccount,
         amountNpr: Number(amount),
         method,
         idempotencyKey,
@@ -127,37 +144,54 @@ export function PaymentsVerificationPanel({
       setAmount('');
       setReference('');
       setNotes('');
-      setIdempotencyKey(createPaymentIdempotencyKey('DEMO'));
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      setIdempotencyKey(createPaymentIdempotencyKey(keyPrefix));
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   // Handles verify event.
-  const handleVerify = (paymentId: string, approve: boolean) => {
+  const handleVerify = async (paymentId: string, approve: boolean) => {
+    if (busyPaymentId) return;
     setFeedback(null);
+    setBusyPaymentId(paymentId);
     try {
-      onVerifyDemoPayment(paymentId, approve);
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      await onVerifyPayment(paymentId, approve);
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setBusyPaymentId(null);
     }
   };
 
   // Handles process refund event.
-  const handleProcessRefund = (e: FormEvent) => {
+  const handleProcessRefund = async (e: FormEvent) => {
     e.preventDefault();
-    if (!refundTargetId) return;
+    if (!refundTargetId || submitting) return;
     setFeedback(null);
+    setSubmitting(true);
     try {
-      onRefundDemoPayment({
+      await onRefundPayment({
         paymentId: refundTargetId,
         amountNpr: Number(refundAmount),
         reason: refundReason,
@@ -165,12 +199,19 @@ export function PaymentsVerificationPanel({
       setRefundTargetId(null);
       setRefundAmount('');
       setRefundReason('');
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -182,23 +223,36 @@ export function PaymentsVerificationPanel({
         <SurfaceCard className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--color-text)]">
-              {financeCommT.finance.payments.recordTitle}
+              {isDemoMode
+                ? financeCommT.finance.payments.recordTitle
+                : financeCommT.finance.live.payments.recordTitle}
             </h2>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
-              {financeCommT.finance.demoMode.badge}
-            </span>
+            {isDemoMode ? (
+              <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
+                {financeCommT.finance.demoMode.badge}
+              </span>
+            ) : null}
           </div>
-          <DemoModeBanner compact />
+          {isDemoMode ? <DemoModeBanner compact /> : null}
           <form onSubmit={handleRecord} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SelectInput
                 id="pay-account"
                 required
-                label={financeCommT.finance.payments.accountLabel}
+                label={
+                  isDemoMode
+                    ? financeCommT.finance.payments.accountLabel
+                    : financeCommT.finance.live.payments.accountLabel
+                }
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 options={[
-                  { value: '', label: financeCommT.finance.payments.selectAccount },
+                  {
+                    value: '',
+                    label: isDemoMode
+                      ? financeCommT.finance.payments.selectAccount
+                      : financeCommT.finance.live.payments.selectAccount,
+                  },
                   ...openAccounts.map((acc) => ({
                     value: acc.id,
                     label: `${acc.student_name ?? 'Student'} · ${acc.title} — ${formatNpr(Number(acc.balance_npr))}`,
@@ -207,12 +261,16 @@ export function PaymentsVerificationPanel({
               />
               <SelectInput
                 id="pay-method"
-                label={financeCommT.finance.payments.methodLabel}
+                label={
+                  isDemoMode
+                    ? financeCommT.finance.payments.methodLabel
+                    : financeCommT.finance.live.payments.methodLabel
+                }
                 value={method}
                 onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                options={(Object.keys(financeCommT.finance.paymentMethods) as PaymentMethod[]).map((m) => ({
+                options={(Object.keys(paymentMethodsCopy) as PaymentMethod[]).map((m) => ({
                   value: m,
-                  label: financeCommT.finance.paymentMethods[m],
+                  label: paymentMethodsCopy[m],
                 }))}
               />
               <TextInput
@@ -227,8 +285,16 @@ export function PaymentsVerificationPanel({
               />
               <TextInput
                 id="pay-reference"
-                label={financeCommT.finance.payments.referenceLabel}
-                placeholder={financeCommT.finance.payments.referencePlaceholder}
+                label={
+                  isDemoMode
+                    ? financeCommT.finance.payments.referenceLabel
+                    : financeCommT.finance.live.payments.referenceLabel
+                }
+                placeholder={
+                  isDemoMode
+                    ? financeCommT.finance.payments.referencePlaceholder
+                    : financeCommT.finance.live.payments.referencePlaceholder
+                }
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
               />
@@ -241,16 +307,26 @@ export function PaymentsVerificationPanel({
               <TextInput
                 id="pay-idempotency"
                 readOnly
-                label={financeCommT.finance.payments.idempotencyLabel}
+                label={
+                  isDemoMode
+                    ? financeCommT.finance.payments.idempotencyLabel
+                    : financeCommT.finance.live.payments.idempotencyLabel
+                }
                 value={idempotencyKey}
               />
             </div>
             <p className="text-xs text-[var(--color-text-muted)]">
-              {financeCommT.finance.payments.duplicateGuardHint}
+              {isDemoMode
+                ? financeCommT.finance.payments.duplicateGuardHint
+                : financeCommT.finance.live.payments.duplicateGuardHint}
             </p>
             <div className="flex justify-end">
-              <Button type="submit" disabled={!selectedAccount}>
-                {financeCommT.finance.payments.submitButton}
+              <Button type="submit" disabled={!selectedAccount || submitting}>
+                {submitting
+                  ? financeCommT.common.saving
+                  : isDemoMode
+                    ? financeCommT.finance.payments.submitButton
+                    : financeCommT.finance.live.payments.submitButton}
               </Button>
             </div>
           </form>
@@ -260,7 +336,9 @@ export function PaymentsVerificationPanel({
       <SurfaceCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.payments.heading}
+            {isDemoMode
+              ? financeCommT.finance.payments.heading
+              : financeCommT.finance.live.payments.heading}
           </h2>
           <div className="flex flex-wrap gap-2">
             {(
@@ -292,7 +370,9 @@ export function PaymentsVerificationPanel({
           <div className="flex flex-col items-center justify-center py-10 text-center space-y-2">
             <CreditCard className="h-8 w-8 text-[var(--color-text-muted)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--color-text)]">
-              {financeCommT.finance.payments.emptyTitle}
+              {isDemoMode
+                ? financeCommT.finance.payments.emptyTitle
+                : financeCommT.finance.live.payments.emptyTitle}
             </p>
           </div>
         ) : (
@@ -302,8 +382,16 @@ export function PaymentsVerificationPanel({
                 <tr>
                   <th className="py-2.5 pr-4 font-semibold">{financeCommT.common.date}</th>
                   <th className="py-2.5 pr-4 font-semibold">{financeCommT.finance.accounts.studentColumn}</th>
-                  <th className="py-2.5 pr-4 font-semibold">{financeCommT.finance.payments.methodLabel}</th>
-                  <th className="py-2.5 pr-4 font-semibold">{financeCommT.finance.payments.referenceLabel}</th>
+                  <th className="py-2.5 pr-4 font-semibold">
+                    {isDemoMode
+                      ? financeCommT.finance.payments.methodLabel
+                      : financeCommT.finance.live.payments.methodLabel}
+                  </th>
+                  <th className="py-2.5 pr-4 font-semibold">
+                    {isDemoMode
+                      ? financeCommT.finance.payments.referenceLabel
+                      : financeCommT.finance.live.payments.referenceLabel}
+                  </th>
                   <th className="py-2.5 pr-4 text-right font-semibold">{financeCommT.common.amount}</th>
                   <th className="py-2.5 pr-4 font-semibold">{financeCommT.common.status}</th>
                   {canManage ? <th className="py-2.5 font-semibold">{financeCommT.common.actions}</th> : null}
@@ -322,7 +410,7 @@ export function PaymentsVerificationPanel({
                       <p className="text-xs text-[var(--color-text-muted)]">{pay.fee_title ?? '—'}</p>
                     </td>
                     <td className="py-3 pr-4 text-[var(--color-text)]">
-                      {financeCommT.finance.paymentMethods[pay.method]}
+                      {paymentMethodsCopy[pay.method]}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs text-[var(--color-text-secondary)]">
                       {pay.transaction_reference ?? pay.idempotency_key.slice(0, 16)}
@@ -334,7 +422,7 @@ export function PaymentsVerificationPanel({
                       <span
                         className={`inline-block rounded-[var(--radius-sm)] border px-2 py-0.5 text-xs font-semibold ${PAYMENT_BADGE[pay.status]}`}
                       >
-                        {financeCommT.finance.paymentStatuses[pay.status]}
+                        {paymentStatusesCopy[pay.status]}
                       </span>
                     </td>
                     {canManage ? (
@@ -345,17 +433,23 @@ export function PaymentsVerificationPanel({
                               <Button
                                 type="button"
                                 size="sm"
-                                onClick={() => handleVerify(pay.id, true)}
+                                disabled={busyPaymentId === pay.id}
+                                onClick={() => void handleVerify(pay.id, true)}
                               >
-                                {financeCommT.finance.payments.verifyButton}
+                                {isDemoMode
+                                  ? financeCommT.finance.payments.verifyButton
+                                  : financeCommT.finance.live.payments.verifyButton}
                               </Button>
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleVerify(pay.id, false)}
+                                disabled={busyPaymentId === pay.id}
+                                onClick={() => void handleVerify(pay.id, false)}
                               >
-                                {financeCommT.finance.payments.rejectButton}
+                                {isDemoMode
+                                  ? financeCommT.finance.payments.rejectButton
+                                  : financeCommT.finance.live.payments.rejectButton}
                               </Button>
                             </>
                           ) : null}
@@ -369,7 +463,9 @@ export function PaymentsVerificationPanel({
                                 setRefundAmount(String(pay.amount_npr));
                               }}
                             >
-                              {financeCommT.finance.payments.refundButton}
+                              {isDemoMode
+                                ? financeCommT.finance.payments.refundButton
+                                : financeCommT.finance.live.payments.refundButton}
                             </Button>
                           ) : null}
                         </div>
@@ -387,13 +483,17 @@ export function PaymentsVerificationPanel({
         <SurfaceCard className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-bold text-[var(--color-text)]">
-              {financeCommT.finance.payments.refundButton}
+              {isDemoMode
+                ? financeCommT.finance.payments.refundButton
+                : financeCommT.finance.live.payments.refundButton}
             </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
-              {financeCommT.finance.demoMode.badge}
-            </span>
+            {isDemoMode ? (
+              <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
+                {financeCommT.finance.demoMode.badge}
+              </span>
+            ) : null}
           </div>
-          <DemoModeBanner compact />
+          {isDemoMode ? <DemoModeBanner compact /> : null}
           <form onSubmit={handleProcessRefund} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TextInput
               id="refund-amount"
@@ -416,7 +516,13 @@ export function PaymentsVerificationPanel({
               <Button type="button" variant="outline" onClick={() => setRefundTargetId(null)}>
                 {financeCommT.common.cancel}
               </Button>
-              <Button type="submit">{financeCommT.finance.payments.confirmRefundButton}</Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting
+                  ? financeCommT.common.saving
+                  : isDemoMode
+                    ? financeCommT.finance.payments.confirmRefundButton
+                    : financeCommT.finance.live.payments.confirmRefundButton}
+              </Button>
             </div>
           </form>
         </SurfaceCard>
@@ -425,11 +531,15 @@ export function PaymentsVerificationPanel({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SurfaceCard className="space-y-3">
           <h3 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.payments.refundsHeading}
+            {isDemoMode
+              ? financeCommT.finance.payments.refundsHeading
+              : financeCommT.finance.live.payments.refundsHeading}
           </h3>
           {refunds.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">
-              {financeCommT.finance.payments.refundsEmpty}
+              {isDemoMode
+                ? financeCommT.finance.payments.refundsEmpty
+                : financeCommT.finance.live.payments.refundsEmpty}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
@@ -441,7 +551,7 @@ export function PaymentsVerificationPanel({
                       {ref.reason}
                     </p>
                     <p className="text-xs text-[var(--color-text-muted)]">
-                      {ref.refund_reference ?? 'DEMO'} · {ref.created_at.slice(0, 10)}
+                      {ref.refund_reference ?? (isDemoMode ? 'DEMO' : ref.status)} · {ref.created_at.slice(0, 10)}
                     </p>
                   </div>
                   <span className="font-mono font-semibold tabular-nums-strict text-[var(--color-text)]">
@@ -455,11 +565,15 @@ export function PaymentsVerificationPanel({
 
         <SurfaceCard className="space-y-3">
           <h3 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.payments.auditHeading}
+            {isDemoMode
+              ? financeCommT.finance.payments.auditHeading
+              : financeCommT.finance.live.payments.auditHeading}
           </h3>
           {auditLogs.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">
-              {financeCommT.finance.payments.auditEmpty}
+              {isDemoMode
+                ? financeCommT.finance.payments.auditEmpty
+                : financeCommT.finance.live.payments.auditEmpty}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">

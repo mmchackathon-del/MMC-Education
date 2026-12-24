@@ -16,10 +16,12 @@ import {
   SubjectsPanel,
   TimetablePanel,
 } from '../features/academics';
+import { APP_ENV } from '../config/env';
 import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { getAcademicsTranslations } from '../locales/academics';
+import { getAuthTranslations } from '../locales/auth';
 import {
   fetchAcademicClassesDetailed,
   fetchClassSections,
@@ -86,19 +88,20 @@ export default function AcademicsPage() {
   // Shared hooks for language.
   const { language } = useLanguage();
   const academicsT = getAcademicsTranslations(language);
+  const authT = getAuthTranslations(language);
   // Shared hooks for auth, active institution.
-  const { status, profile, user } = useAuth();
+  const { status, profileStatus, profile, user, refreshProfile } = useAuth();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
 
   const isConfigured = status !== 'unconfigured';
   const role: AppRole = profile?.primary_role ?? 'student';
 
-  const isAdminPreview = status === 'unconfigured';
-  const allowManageClasses = isAdminPreview || canManageAcademicStructure(role);
-  const allowManageSubjects = isAdminPreview || canManageAcademicStructure(role);
-  const allowManageAdmissions = isAdminPreview || canManageAdmissions(role);
-  const allowMarkAttendance = isAdminPreview || canMarkAttendance(role);
-  const allowManageTimetable = isAdminPreview || canManageTimetable(role);
+  const isAdminPreview = APP_ENV.allowDemoMode && status === 'unconfigured';
+  const allowManageClasses = isAdminPreview || (Boolean(profile) && canManageAcademicStructure(role));
+  const allowManageSubjects = isAdminPreview || (Boolean(profile) && canManageAcademicStructure(role));
+  const allowManageAdmissions = isAdminPreview || (Boolean(profile) && canManageAdmissions(role));
+  const allowMarkAttendance = isAdminPreview || (Boolean(profile) && canMarkAttendance(role));
+  const allowManageTimetable = isAdminPreview || (Boolean(profile) && canManageTimetable(role));
 
   // Memoize visible tabs across renders.
   const visibleTabs = useMemo<readonly AcademicsTab[]>(() => {
@@ -137,7 +140,7 @@ export default function AcademicsPage() {
 
   // Memoized callback for load workspace data.
   const loadWorkspaceData = useCallback(async () => {
-    if (!isConfigured || !activeInstitutionId) {
+    if (!isConfigured || !activeInstitutionId || !profile) {
       setSessions([]);
       setClasses([]);
       setSections([]);
@@ -147,6 +150,7 @@ export default function AcademicsPage() {
       setPeriods([]);
       setEntries([]);
       setEnrollmentCountsByClass({});
+      setLoadError(null);
       return;
     }
 
@@ -154,16 +158,16 @@ export default function AcademicsPage() {
     setLoadError(null);
     try {
       const [
-        sessionRows,
-        classRows,
-        sectionRows,
-        subjectRows,
-        csRows,
-        memberPage,
-        periodRows,
-        entryRows,
-        enrollPage,
-      ] = await Promise.all([
+        sessionRes,
+        classRes,
+        sectionRes,
+        subjectRes,
+        csRes,
+        memberRes,
+        periodRes,
+        entryRes,
+        enrollRes,
+      ] = await Promise.allSettled([
         fetchAcademicSessions(activeInstitutionId),
         fetchAcademicClassesDetailed(activeInstitutionId),
         fetchClassSections(activeInstitutionId),
@@ -173,7 +177,7 @@ export default function AcademicsPage() {
           institutionId: activeInstitutionId,
           page: 1,
           pageSize: 200,
-        }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 200 })),
+        }),
         fetchTimetablePeriods(activeInstitutionId),
         fetchTimetableEntries(activeInstitutionId),
         fetchStudentEnrollmentsPage({
@@ -181,29 +185,33 @@ export default function AcademicsPage() {
           page: 1,
           pageSize: 500,
           status: 'active',
-        }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 500 })),
+        }),
       ]);
 
-      setSessions(sessionRows);
-      setClasses(classRows);
-      setSections(sectionRows);
-      setSubjects(subjectRows);
-      setClassSubjects(csRows);
-      setMembers(memberPage.items);
-      setPeriods(periodRows);
-      setEntries(entryRows);
+      setSessions(sessionRes.status === 'fulfilled' ? sessionRes.value : []);
+      setClasses(classRes.status === 'fulfilled' ? classRes.value : []);
+      setSections(sectionRes.status === 'fulfilled' ? sectionRes.value : []);
+      setSubjects(subjectRes.status === 'fulfilled' ? subjectRes.value : []);
+      setClassSubjects(csRes.status === 'fulfilled' ? csRes.value : []);
+      setMembers(memberRes.status === 'fulfilled' ? memberRes.value.items : []);
+      setPeriods(periodRes.status === 'fulfilled' ? periodRes.value : []);
+      setEntries(entryRes.status === 'fulfilled' ? entryRes.value : []);
 
       const counts: Record<string, number> = {};
-      for (const enr of enrollPage.items) {
-        counts[enr.class_id] = (counts[enr.class_id] ?? 0) + 1;
+      if (enrollRes.status === 'fulfilled') {
+        for (const enr of enrollRes.value.items) {
+          counts[enr.class_id] = (counts[enr.class_id] ?? 0) + 1;
+        }
       }
       setEnrollmentCountsByClass(counts);
-    } catch {
-      setLoadError(academicsT.common.errorGeneric);
+
+      if (classRes.status === 'rejected' && subjectRes.status === 'rejected') {
+        setLoadError(academicsT.common.errorGeneric);
+      }
     } finally {
       setLoading(false);
     }
-  }, [isConfigured, activeInstitutionId, academicsT.common.errorGeneric]);
+  }, [isConfigured, activeInstitutionId, profile, academicsT.common.errorGeneric]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -269,7 +277,33 @@ export default function AcademicsPage() {
         </div>
       </div>
 
-      {isConfigured && !activeInstitutionId ? (
+      {isConfigured && status === 'authenticated' && !profile ? (
+        <AlertBanner
+          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
+          title={
+            profileStatus === 'error'
+              ? authT.guards.profileErrorTitle
+              : profileStatus === 'loading'
+                ? authT.guards.loadingProfile
+                : authT.guards.profileMissingTitle
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {profileStatus === 'error'
+                ? authT.guards.profileErrorBody
+                : profileStatus === 'loading'
+                  ? user?.email ?? ''
+                  : authT.guards.profileMissingBody}
+            </span>
+            {profileStatus !== 'loading' ? (
+              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              </Button>
+            ) : null}
+          </div>
+        </AlertBanner>
+      ) : isConfigured && !activeInstitutionId ? (
         <AlertBanner tone="info" title={academicsT.page.noInstitutionTitle}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{academicsT.page.noInstitutionBody}</span>

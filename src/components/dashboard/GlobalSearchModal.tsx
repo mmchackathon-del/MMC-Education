@@ -1,6 +1,7 @@
 // Module imports and dependencies.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
+import { APP_ENV } from '../../config/env';
 import { useActiveInstitution } from '../../hooks/useActiveInstitution';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
@@ -28,7 +29,9 @@ export function GlobalSearchModal() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<SearchCategory | 'all'>('all');
   const [results, setResults] = useState<GlobalSearchResult[]>([]);
-  const [source, setSource] = useState<'supabase' | 'preview'>(configured ? 'supabase' : 'preview');
+  const [source, setSource] = useState<'supabase' | 'preview'>(
+    APP_ENV.allowDemoMode && !configured ? 'preview' : 'supabase'
+  );
   const [searchError, setSearchError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Refs for input and trigger focus restoration.

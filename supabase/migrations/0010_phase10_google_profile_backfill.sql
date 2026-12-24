@@ -226,3 +226,15 @@ AND NOT EXISTS (
   )
 )
 ON CONFLICT DO NOTHING;
+
+-- 4. Least-privilege client INSERT fallback policy allowing authenticated users
+-- to initialize only their own pending student row if RPC migration lags.
+DROP POLICY IF EXISTS profiles_insert_own ON public.profiles;
+CREATE POLICY profiles_insert_own ON public.profiles
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    id = auth.uid()
+    AND primary_role = 'student'
+    AND account_status = 'pending'
+  );
+

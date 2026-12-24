@@ -6,7 +6,7 @@ Siksha Nepal is a bilingual (English / Nepali Unicode) single-page application b
 
 - **Frontend Hosting**: Static SPA hosted on Vercel (or any CDN supporting `vercel.json` rewrites and security headers).
 - **Backend Platform**: Supabase (PostgreSQL + RLS + RPCs + Auth + Storage + Realtime).
-- **Finance Module Scope**: Operates strictly in **Demo Mode** (`src/utils/demoFinance.ts`) with watermarked sample receipts and ledgers. Zero third-party payment gateways are integrated or required.
+- **Finance Module Scope**: Production builds connect directly to RLS-protected PostgreSQL tables and manual counter/bank-voucher RPCs (`fee_structures`, `student_fee_accounts`, `fee_payments`, `payment_receipts`, `fee_refunds`). External payment gateways remain permanently disabled (`payment_gateway_configs`). Isolated in-memory Demo Mode (`src/utils/demoFinance.ts`) runs **only** in unconfigured local non-production development (`VITE_APP_ENV !== 'production'` and `!import.meta.env.PROD`).
 
 ---
 
@@ -17,7 +17,7 @@ Configure public client variables via `.env` (local) or Vercel Project Environme
 | Variable | Scope | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `VITE_APP_NAME` | Client (`VITE_`) | No (default: `Siksha Nepal`) | Display name fallback |
-| `VITE_APP_ENV` | Client (`VITE_`) | Yes (`production`) | Runtime environment badge |
+| `VITE_APP_ENV` | Client (`VITE_`) | Yes (`production`) | Set to `production` on Vercel to strictly disable dev Demo Mode |
 | `VITE_SUPABASE_URL` | Client (`VITE_`) | Yes (live DB) | Supabase project HTTPS URL (`https://<ref>.supabase.co`) |
 | `VITE_SUPABASE_ANON_KEY` | Client (`VITE_`) | Yes (live DB) | Public Supabase `anon` key (safe for browser alongside RLS) |
 | `APP_URL` | Server / Platform | Optional | Canonical application origin |
@@ -35,9 +35,11 @@ Execute `supabase/complete_schema.sql` inside the Supabase SQL Editor for a sing
 4. `supabase/migrations/0004_phase05_lms.sql` — LMS courses, modules, chapters, lessons, resources, progress, assignments, and discussions.
 5. `supabase/migrations/0005_phase06_examinations.sql` — Grading configs, examinations, schedules, marks, results, report card lock, and `exam_audit_logs`.
 6. `supabase/migrations/0006_phase07_finance_communication.sql` — Finance schema, notices, conversations, messages, notifications, and realtime publication.
-7. `supabase/migrations/0007_phase07_finance_demo_guard.sql` — Removes gateway credential columns and locks Demo Mode safety boundaries.
+7. `supabase/migrations/0007_phase07_finance_demo_guard.sql` — Removes gateway credential columns and locks external gateway tables.
 8. `supabase/migrations/0008_phase08_security_audit_fixes.sql` — Hardens `conversations` and `class_specific` notice RLS, adds security/exam/subject audit triggers, and creates search indexes.
 9. `supabase/migrations/0009_phase09_auth_inquiries_hardening.sql` — Upgrades `handle_new_user()` for Google OAuth metadata (`name` / `picture`) and creates the RLS-protected `institution_inquiries` table.
+10. `supabase/migrations/0010_phase10_google_profile_backfill.sql` — Adds `ensure_own_profile()` self-healing RPC, least-privilege `profiles_insert_own` policy, and backfills missing profiles from `auth.users`.
+11. `supabase/migrations/0011_phase11_live_manual_finance.sql` — Restores authenticated manual counter/bank-voucher finance RPCs and RLS ledger policies while keeping `payment_gateway_configs` disabled.
 
 ### Supabase Auth Configuration
 In **Authentication -> URL Configuration**:

@@ -1,6 +1,7 @@
 // Module imports and dependencies.
 import type { ReactNode } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { APP_ENV } from '../config/env';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { useRouter } from '../hooks/useRouter';
@@ -55,7 +56,7 @@ export function ProtectedRoute({
   }
 
   if (status === 'unconfigured') {
-    if (allowUnconfiguredPreview) {
+    if (APP_ENV.allowDemoMode && allowUnconfiguredPreview) {
       return (
         <div className="space-y-6">
           <AlertBanner tone="warning" title={authT.guards.previewModeTitle}>

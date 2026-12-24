@@ -73,8 +73,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<InstitutionMembership[]>([]);
   const [linkedStudents, setLinkedStudents] = useState<StudentParentLink[]>([]);
-  // Refs for last fetched uid, sequence token, latest profile, and latest session.
+  // Refs for last fetched uid, in-flight promise, sequence token, latest profile, and latest session.
   const lastFetchedUid = useRef<string | null>(null);
+  const inFlightUid = useRef<string | null>(null);
+  const inFlightPromise = useRef<Promise<UserProfile | null> | null>(null);
   const requestSeq = useRef(0);
   const profileRef = useRef<UserProfile | null>(null);
   const sessionRef = useRef<Session | null>(null);
@@ -90,10 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearAuthData = useCallback(() => {
     requestSeq.current += 1;
     lastFetchedUid.current = null;
+    inFlightUid.current = null;
+    inFlightPromise.current = null;
     profileRef.current = null;
     setVerifiedUser(null);
     setProfile(null);
-    setProfileStatus(APP_ENV.supabaseConfigured ? 'idle' : 'idle');
+    setProfileStatus('idle');
     setProfileSyncReason(undefined);
     setMemberships([]);
     setLinkedStudents([]);
@@ -102,102 +106,129 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Memoized callback for load user context.
   const loadUserContext = useCallback(
     async (uid: string, force = false): Promise<UserProfile | null> => {
+      if (!force && inFlightUid.current === uid && inFlightPromise.current) {
+        return inFlightPromise.current;
+      }
       if (!force && lastFetchedUid.current === uid && profileRef.current !== null) {
         return profileRef.current;
       }
+
       lastFetchedUid.current = uid;
+      inFlightUid.current = uid;
       const currentSeq = ++requestSeq.current;
       setProfileStatus('loading');
       setProfileSyncReason(undefined);
 
-      try {
-        // Verify authoritative Supabase Auth user identity (including fresh OAuth user_metadata).
-        if (supabase) {
-          const { data: userData, error: userErr } = await supabase.auth.getUser();
-          if (currentSeq !== requestSeq.current) {
-            return null;
-          }
-          if (userErr) {
-            const code = (userErr as { status?: number; code?: string }).status;
-            const errCode = (userErr as { code?: string }).code ?? '';
-            if (code === 401 || code === 403 || errCode === 'user_not_found' || errCode === 'session_not_found') {
-              clearAuthData();
-              sessionRef.current = null;
-              setSession(null);
-              setStatus('unauthenticated');
+      let task: Promise<UserProfile | null> | null = null;
+      task = (async (): Promise<UserProfile | null> => {
+        try {
+          // Verify authoritative Supabase Auth user identity (including fresh OAuth user_metadata).
+          if (supabase) {
+            const { data: userData, error: userErr } = await supabase.auth.getUser();
+            if (currentSeq !== requestSeq.current) {
               return null;
             }
-          } else if (userData.user && userData.user.id === uid) {
-            setVerifiedUser(userData.user);
+            if (userErr) {
+              const code = (userErr as { status?: number; code?: string }).status;
+              const errCode = (userErr as { code?: string }).code ?? '';
+              if (
+                code === 401 ||
+                code === 403 ||
+                errCode === 'user_not_found' ||
+                errCode === 'session_not_found'
+              ) {
+                clearAuthData();
+                sessionRef.current = null;
+                setSession(null);
+                setStatus('unauthenticated');
+                return null;
+              }
+            } else if (userData.user && userData.user.id === uid) {
+              setVerifiedUser(userData.user);
+            }
           }
-        }
 
-        const [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
-          fetchUserProfile(uid),
-          fetchOwnMemberships(uid),
-          fetchStudentParentLinks(),
-        ]);
-        if (currentSeq !== requestSeq.current) {
-          return null;
-        }
-
-        let nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : null;
-        let nextProfileStatus: ProfileSyncStatus =
-          profileRes.status === 'rejected' ? 'error' : nextProfile ? 'ready' : 'missing';
-        let nextSyncReason: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed' | undefined;
-
-        // Automatically initialize missing profile row for authenticated users (e.g. Google OAuth)
-        // via server-verified ensure_own_profile() RPC without overwriting existing edits.
-        if (profileRes.status === 'fulfilled' && !nextProfile) {
-          const ensured = await ensureOwnProfile();
+          const [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
+            fetchUserProfile(uid),
+            fetchOwnMemberships(uid),
+            fetchStudentParentLinks(),
+          ]);
           if (currentSeq !== requestSeq.current) {
             return null;
           }
-          if (ensured.profile) {
-            nextProfile = ensured.profile;
-            nextProfileStatus = 'ready';
-          } else {
-            nextSyncReason = ensured.reason;
-            nextProfileStatus = ensured.reason === 'permission_denied' || ensured.reason === 'failed'
-              ? 'error'
-              : 'missing';
+
+          let nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : null;
+          let nextProfileStatus: ProfileSyncStatus =
+            profileRes.status === 'rejected' ? 'error' : nextProfile ? 'ready' : 'missing';
+          let nextSyncReason:
+            | 'not_configured'
+            | 'missing_rpc'
+            | 'permission_denied'
+            | 'failed'
+            | undefined;
+
+          // Automatically initialize missing profile row for authenticated users (e.g. Google OAuth)
+          // via server-verified ensure_own_profile() RPC without overwriting existing edits.
+          if (profileRes.status === 'fulfilled' && !nextProfile) {
+            const ensured = await ensureOwnProfile();
+            if (currentSeq !== requestSeq.current) {
+              return null;
+            }
+            if (ensured.profile) {
+              nextProfile = ensured.profile;
+              nextProfileStatus = 'ready';
+            } else {
+              nextSyncReason = ensured.reason;
+              nextProfileStatus =
+                ensured.reason === 'permission_denied' || ensured.reason === 'failed'
+                  ? 'error'
+                  : 'missing';
+            }
+          } else if (profileRes.status === 'rejected') {
+            nextProfile = profileRef.current;
+            nextSyncReason = 'failed';
+            nextProfileStatus = nextProfile ? 'ready' : 'error';
           }
-        } else if (profileRes.status === 'rejected') {
-          nextProfile = profileRef.current;
-          nextSyncReason = 'failed';
-          nextProfileStatus = nextProfile ? 'ready' : 'error';
-        }
 
-        const nextMemberships = membershipsRes.status === 'fulfilled' ? membershipsRes.value : [];
-        const nextLinks = linksRes.status === 'fulfilled' ? linksRes.value : [];
+          const nextMemberships = membershipsRes.status === 'fulfilled' ? membershipsRes.value : [];
+          const nextLinks = linksRes.status === 'fulfilled' ? linksRes.value : [];
 
-        setProfile(nextProfile ?? null);
-        setProfileStatus(nextProfileStatus);
-        setProfileSyncReason(nextSyncReason);
-        setMemberships(nextMemberships);
-        setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
+          setProfile(nextProfile ?? null);
+          setProfileStatus(nextProfileStatus);
+          setProfileSyncReason(nextSyncReason);
+          setMemberships(nextMemberships);
+          setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
 
-        // If the profile fetch/init did not produce a ready row, allow a subsequent retry.
-        if (!nextProfile) {
-          lastFetchedUid.current = null;
-        }
+          // If the profile fetch/init did not produce a ready row, allow a subsequent retry.
+          if (!nextProfile) {
+            lastFetchedUid.current = null;
+          }
 
-        if (nextProfile && !isAccountAccessible(nextProfile.account_status)) {
-          setStatus('disabled');
-        } else {
-          setStatus('authenticated');
+          if (nextProfile && !isAccountAccessible(nextProfile.account_status)) {
+            setStatus('disabled');
+          } else {
+            setStatus('authenticated');
+          }
+          return nextProfile ?? null;
+        } catch {
+          if (currentSeq === requestSeq.current) {
+            lastFetchedUid.current = null;
+            setProfileStatus(profileRef.current ? 'ready' : 'error');
+            setProfileSyncReason('failed');
+            // Preserve authenticated state whenever a valid Supabase session is active.
+            setStatus(sessionRef.current?.user ? 'authenticated' : 'error');
+          }
+          return null;
+        } finally {
+          if (inFlightUid.current === uid && inFlightPromise.current === task) {
+            inFlightUid.current = null;
+            inFlightPromise.current = null;
+          }
         }
-        return nextProfile ?? null;
-      } catch {
-        if (currentSeq === requestSeq.current) {
-          lastFetchedUid.current = null;
-          setProfileStatus(profileRef.current ? 'ready' : 'error');
-          setProfileSyncReason('failed');
-          // Preserve authenticated state whenever a valid Supabase session is active.
-          setStatus(sessionRef.current?.user ? 'authenticated' : 'error');
-        }
-        return null;
-      }
+      })();
+
+      inFlightPromise.current = task;
+      return task;
     },
     [clearAuthData]
   );

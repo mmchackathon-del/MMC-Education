@@ -1,4 +1,5 @@
 // Module imports and dependencies.
+import { APP_ENV } from '../config/env';
 import type { AppRole } from '../types/auth';
 import type { GlobalSearchResponse, GlobalSearchResult, SearchCategory } from '../types/search';
 import {
@@ -10,7 +11,7 @@ import { supabase } from './supabase';
 
 /**
  * Queries institution-scoped platform records strictly within the caller's authorized search categories.
- * Falls back cleanly to preview sample records when Supabase is not configured.
+ * Preview sample records are strictly limited to non-production unconfigured development builds.
  */
 export async function executePlatformSearch(params: {
   query: string;
@@ -21,14 +22,21 @@ export async function executePlatformSearch(params: {
   const allowedCategories = getAllowedSearchCategories(params.role);
 
   if (!supabase) {
+    if (APP_ENV.allowDemoMode) {
+      return {
+        results: filterPreviewSearchResults({
+          query: params.query,
+          category: params.category,
+          role: params.role,
+        }),
+        allowedCategories,
+        source: 'preview',
+      };
+    }
     return {
-      results: filterPreviewSearchResults({
-        query: params.query,
-        category: params.category,
-        role: params.role,
-      }),
+      results: [],
       allowedCategories,
-      source: 'preview',
+      source: 'supabase',
     };
   }
 

@@ -1,12 +1,20 @@
 // Module imports and dependencies.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CreditCard, FileText, Receipt, Wallet } from 'lucide-react';
 import { AppLink, SurfaceCard } from '../../components';
 import { MetricStatCard } from '../../components/dashboard';
+import { APP_ENV } from '../../config/env';
 import { DemoModeBanner } from '../finance';
+import { useActiveInstitution } from '../../hooks/useActiveInstitution';
+import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
-import { getWorkspaceTranslations } from '../../locales/workspace';
 import { getFinanceCommTranslations } from '../../locales/financeComm';
+import { getWorkspaceTranslations } from '../../locales/workspace';
+import {
+  fetchFeePayments,
+  fetchInstitutionFinanceSummary,
+} from '../../services/finance';
+import type { FeePaymentRecord, InstitutionFinanceSummary } from '../../types';
 import {
   computeDemoFinanceSummary,
   createInitialDemoFinanceState,
@@ -15,46 +23,88 @@ import { formatNpr } from '../../utils/finance';
 import { QuickActionLinks } from './QuickActionLinks';
 
 /**
- * Accountant dashboard displaying Demo Mode sample fee, balance, and report summaries.
+ * Accountant dashboard displaying real RLS-scoped fee summaries and recent payments in production/live
+ * mode, with Demo Mode strictly isolated to unconfigured non-production development.
  */
 export function AccountantDashboard() {
-  // Shared hooks for language.
+  // Shared hooks for language, auth, and active institution.
   const { language } = useLanguage();
+  const { configured, status } = useAuth();
+  const { activeInstitutionId } = useActiveInstitution();
   const workspaceT = getWorkspaceTranslations(language);
   const financeCommT = getFinanceCommTranslations(language);
 
-  // Memoize demo state across renders.
-  const demoState = useMemo(() => createInitialDemoFinanceState(), []);
-  // Memoize summary across renders.
-  const summary = useMemo(() => computeDemoFinanceSummary(demoState), [demoState]);
+  const isDemoMode = APP_ENV.allowDemoMode && !configured;
+  const isLive = configured && status === 'authenticated';
+
+  const [liveSummary, setLiveSummary] = useState<InstitutionFinanceSummary | null>(null);
+  const [livePayments, setLivePayments] = useState<FeePaymentRecord[]>([]);
+
+  useEffect(() => {
+    if (!isLive || !activeInstitutionId) {
+      setLiveSummary(null);
+      setLivePayments([]);
+      return;
+    }
+    let active = true;
+    Promise.allSettled([
+      fetchInstitutionFinanceSummary(activeInstitutionId),
+      fetchFeePayments(activeInstitutionId),
+    ]).then(([summaryRes, paymentsRes]) => {
+      if (!active) return;
+      setLiveSummary(summaryRes.status === 'fulfilled' ? summaryRes.value : null);
+      setLivePayments(paymentsRes.status === 'fulfilled' ? paymentsRes.value : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLive, activeInstitutionId]);
+
+  // Isolated non-production dev preview state (only used when isDemoMode === true).
+  const demoState = useMemo(
+    () => (isDemoMode ? createInitialDemoFinanceState(activeInstitutionId) : null),
+    [isDemoMode, activeInstitutionId]
+  );
+  const demoSummary = useMemo(
+    () => (demoState ? computeDemoFinanceSummary(demoState) : null),
+    [demoState]
+  );
+
+  const summary = isDemoMode ? demoSummary : liveSummary;
+  const payments = isDemoMode ? demoState?.payments ?? [] : livePayments;
+  const hintLabel = isDemoMode
+    ? language === 'ne'
+      ? 'नमुना अभिलेख'
+      : 'Sample record'
+    : workspaceT.common.liveRecordsLabel;
 
   return (
     <div className="space-y-6">
-      <DemoModeBanner />
+      {isDemoMode ? <DemoModeBanner /> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricStatCard
           label={workspaceT.dashboards.metrics.collectedFees}
-          value={formatNpr(summary.total_collected_npr)}
-          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
+          value={summary ? formatNpr(summary.total_collected_npr) : '—'}
+          hint={hintLabel}
           icon={Wallet}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.outstandingFees}
-          value={formatNpr(summary.total_outstanding_npr)}
-          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
+          value={summary ? formatNpr(summary.total_outstanding_npr) : '—'}
+          hint={hintLabel}
           icon={CreditCard}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.paymentRecords}
-          value={String(demoState.payments.length)}
-          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
+          value={isDemoMode || liveSummary ? String(payments.length) : '—'}
+          hint={hintLabel}
           icon={Receipt}
         />
         <MetricStatCard
           label={workspaceT.dashboards.sections.financialReports}
-          value={formatNpr(summary.total_refunded_npr)}
-          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
+          value={summary ? formatNpr(summary.total_refunded_npr) : '—'}
+          hint={hintLabel}
           icon={FileText}
         />
       </div>
@@ -76,23 +126,35 @@ export function AccountantDashboard() {
             <h3 className="text-base font-bold text-[var(--color-text)]">
               {workspaceT.dashboards.sections.paymentHistory}
             </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
-              {financeCommT.finance.demoMode.sampleTag}
-            </span>
+            {isDemoMode ? (
+              <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
+                {financeCommT.finance.demoMode.sampleTag}
+              </span>
+            ) : null}
           </div>
-          <ul className="divide-y divide-[var(--color-border)] text-sm">
-            {demoState.payments.slice(0, 3).map((pay) => (
-              <li key={pay.id} className="flex items-center justify-between py-2 gap-2">
-                <div>
-                  <p className="font-medium text-[var(--color-text)]">{pay.student_name}</p>
-                  <p className="text-xs text-[var(--color-text-muted)]">{pay.transaction_reference}</p>
-                </div>
-                <span className="font-mono font-semibold tabular-nums-strict text-[var(--color-text)]">
-                  {formatNpr(pay.amount_npr)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {payments.length === 0 ? (
+            <p className="text-sm text-[var(--color-text-muted)]">
+              {workspaceT.dashboards.emptyStates.noPayments}
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--color-border)] text-sm">
+              {payments.slice(0, 3).map((pay) => (
+                <li key={pay.id} className="flex items-center justify-between py-2 gap-2">
+                  <div>
+                    <p className="font-medium text-[var(--color-text)]">
+                      {pay.student_name ?? pay.student_user_id}
+                    </p>
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {pay.transaction_reference ?? pay.idempotency_key}
+                    </p>
+                  </div>
+                  <span className="font-mono font-semibold tabular-nums-strict text-[var(--color-text)]">
+                    {formatNpr(pay.amount_npr)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <AppLink
             to="/dashboard/finance"
             className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--color-primary)] hover:underline"
@@ -106,14 +168,27 @@ export function AccountantDashboard() {
             <h3 className="text-base font-bold text-[var(--color-text)]">
               {workspaceT.dashboards.sections.financialReports}
             </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
-              {financeCommT.finance.demoMode.sampleTag}
-            </span>
+            {isDemoMode ? (
+              <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
+                {financeCommT.finance.demoMode.sampleTag}
+              </span>
+            ) : null}
           </div>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            {financeCommT.finance.receipts.reportSummaryBody}
+            {isDemoMode
+              ? financeCommT.finance.receipts.reportSummaryBody
+              : financeCommT.finance.live.receipts.reportSummaryBody}
           </p>
-          <p className="text-xs text-[var(--color-text-muted)]">{financeCommT.finance.demoMode.banner}</p>
+          {isDemoMode ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {financeCommT.finance.demoMode.banner}
+            </p>
+          ) : summary ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {financeCommT.finance.live.overview.pendingVerifications}: {summary.pending_verifications} ·{' '}
+              {financeCommT.finance.live.overview.overdueAccounts}: {summary.overdue_accounts}
+            </p>
+          ) : null}
         </SurfaceCard>
       </div>
     </div>

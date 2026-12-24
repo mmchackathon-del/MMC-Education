@@ -11,6 +11,7 @@ import {
 } from '../../components';
 import { useLanguage } from '../../hooks/useLanguage';
 import { getFinanceCommTranslations } from '../../locales/financeComm';
+import type { AcademicClassDetailRecord } from '../../services/academics';
 import type {
   FeeBillingFrequency,
   FeeCategory,
@@ -23,9 +24,11 @@ import { DemoModeBanner } from './DemoModeBanner';
  * Props contract for FeeStructuresPanel.
  */
 interface FeeStructuresPanelProps {
+  isDemoMode?: boolean;
   canManage: boolean;
   feeStructures: FeeStructureRecord[];
-  onCreateDemoFee: (input: {
+  classes?: AcademicClassDetailRecord[];
+  onCreateFee: (input: {
     name: string;
     category: FeeCategory;
     frequency: FeeBillingFrequency;
@@ -33,12 +36,12 @@ interface FeeStructuresPanelProps {
     dueDate: string | null;
     description: string | null;
     isOptional: boolean;
-  }) => void;
-  onAssignDemoFee: (feeStructureId: string, classLabel: string) => number;
+  }) => Promise<void> | void;
+  onAssignFeeToClass: (feeStructureId: string, targetClassIdOrLabel: string) => Promise<number> | number;
 }
 
 /**
- * Style class lookup for sample classes.
+ * Sample classes used strictly when isolated non-production Demo Mode is active.
  */
 const SAMPLE_CLASSES = [
   'Grade 6 - B',
@@ -49,19 +52,21 @@ const SAMPLE_CLASSES = [
 ];
 
 /**
- * Displays and simulates NPR fee structures and class assignments strictly on Demo Mode state.
+ * Displays and manages institutional NPR fee structures and class assignments.
  */
 export function FeeStructuresPanel({
+  isDemoMode = false,
   canManage,
   feeStructures,
-  onCreateDemoFee,
-  onAssignDemoFee,
+  classes = [],
+  onCreateFee,
+  onAssignFeeToClass,
 }: FeeStructuresPanelProps) {
   // Shared hooks for language.
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
 
-  // Component state for name, category, frequency, amount, due date, and 4 more.
+  // Component state for form fields, submitting, class picker, feedback.
   const [name, setName] = useState('');
   const [category, setCategory] = useState<FeeCategory>('tuition');
   const [frequency, setFrequency] = useState<FeeBillingFrequency>('monthly');
@@ -69,18 +74,28 @@ export function FeeStructuresPanel({
   const [dueDate, setDueDate] = useState('');
   const [description, setDescription] = useState('');
   const [isOptional, setIsOptional] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [assigningFeeId, setAssigningFeeId] = useState<string | null>(null);
   const [assignClassByFee, setAssignClassByFee] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
     null
   );
 
+  const classOptions = isDemoMode
+    ? SAMPLE_CLASSES.map((label) => ({ value: label, label }))
+    : classes.map((cls) => ({
+        value: cls.id,
+        label: cls.section ? `${cls.name} - ${cls.section}` : cls.name,
+      }));
+
   // Handles create event.
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!canManage) return;
+    if (!canManage || submitting) return;
     setFeedback(null);
+    setSubmitting(true);
     try {
-      onCreateDemoFee({
+      await onCreateFee({
         name,
         category,
         frequency,
@@ -94,29 +109,49 @@ export function FeeStructuresPanel({
       setDueDate('');
       setDescription('');
       setIsOptional(false);
-      setFeedback({ tone: 'success', message: financeCommT.finance.demoMode.simulatedActionNotice });
+      setFeedback({
+        tone: 'success',
+        message: isDemoMode
+          ? financeCommT.finance.demoMode.simulatedActionNotice
+          : financeCommT.finance.live.savedNotice,
+      });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   // Handles assign class event.
-  const handleAssignClass = (fee: FeeStructureRecord) => {
-    const targetClass = assignClassByFee[fee.id] || SAMPLE_CLASSES[2];
+  const handleAssignClass = async (fee: FeeStructureRecord) => {
+    const fallbackClass = isDemoMode ? SAMPLE_CLASSES[2] : classOptions[0]?.value ?? '';
+    const targetValue = assignClassByFee[fee.id] || fallbackClass;
+    if (!targetValue || assigningFeeId) return;
+    const targetLabel =
+      classOptions.find((o) => o.value === targetValue)?.label ?? targetValue;
+
+    setFeedback(null);
+    setAssigningFeeId(fee.id);
     try {
-      const count = onAssignDemoFee(fee.id, targetClass);
+      const count = await onAssignFeeToClass(fee.id, targetValue);
       setFeedback({
         tone: 'success',
-        message: `${financeCommT.finance.fees.assignSuccess} (${count} · ${targetClass})`,
+        message: `${
+          isDemoMode
+            ? financeCommT.finance.fees.assignSuccess
+            : financeCommT.finance.live.fees.assignSuccess
+        } (${count} · ${targetLabel})`,
       });
     } catch (err) {
       setFeedback({
         tone: 'error',
         message: err instanceof Error ? err.message : financeCommT.common.errorGeneric,
       });
+    } finally {
+      setAssigningFeeId(null);
     }
   };
 
@@ -128,13 +163,17 @@ export function FeeStructuresPanel({
         <SurfaceCard className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--color-text)]">
-              {financeCommT.finance.fees.createTitle}
+              {isDemoMode
+                ? financeCommT.finance.fees.createTitle
+                : financeCommT.finance.live.fees.createTitle}
             </h2>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
-              {financeCommT.finance.demoMode.badge}
-            </span>
+            {isDemoMode ? (
+              <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-info)]">
+                {financeCommT.finance.demoMode.badge}
+              </span>
+            ) : null}
           </div>
-          <DemoModeBanner compact />
+          {isDemoMode ? <DemoModeBanner compact /> : null}
           <form onSubmit={handleCreate} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <TextInput
@@ -204,7 +243,13 @@ export function FeeStructuresPanel({
                 />
                 <span>{financeCommT.finance.fees.optionalLabel}</span>
               </label>
-              <Button type="submit">{financeCommT.finance.fees.saveButton}</Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting
+                  ? financeCommT.common.saving
+                  : isDemoMode
+                    ? financeCommT.finance.fees.saveButton
+                    : financeCommT.finance.live.fees.saveButton}
+              </Button>
             </div>
           </form>
         </SurfaceCard>
@@ -213,10 +258,14 @@ export function FeeStructuresPanel({
       <SurfaceCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.finance.fees.heading}
+            {isDemoMode
+              ? financeCommT.finance.fees.heading
+              : financeCommT.finance.live.fees.heading}
           </h2>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {financeCommT.finance.fees.demoAssignHint}
+            {isDemoMode
+              ? financeCommT.finance.fees.demoAssignHint
+              : financeCommT.finance.live.fees.assignHint}
           </p>
         </div>
 
@@ -224,7 +273,9 @@ export function FeeStructuresPanel({
           <div className="flex flex-col items-center justify-center py-10 text-center space-y-2">
             <Receipt className="h-8 w-8 text-[var(--color-text-muted)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--color-text)]">
-              {financeCommT.finance.fees.emptyTitle}
+              {isDemoMode
+                ? financeCommT.finance.fees.emptyTitle
+                : financeCommT.finance.live.fees.emptyTitle}
             </p>
           </div>
         ) : (
@@ -261,30 +312,42 @@ export function FeeStructuresPanel({
                     </td>
                     {canManage ? (
                       <td className="py-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            aria-label={financeCommT.finance.fees.classLabel}
-                            value={assignClassByFee[fee.id] ?? SAMPLE_CLASSES[2]}
-                            onChange={(e) =>
-                              setAssignClassByFee((prev) => ({ ...prev, [fee.id]: e.target.value }))
-                            }
-                            className="min-h-[44px] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text)]"
-                          >
-                            {SAMPLE_CLASSES.map((cls) => (
-                              <option key={cls} value={cls}>
-                                {cls}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAssignClass(fee)}
-                          >
-                            {financeCommT.finance.fees.assignClassButton}
-                          </Button>
-                        </div>
+                        {classOptions.length === 0 ? (
+                          <span className="text-xs text-[var(--color-text-muted)]">
+                            {financeCommT.finance.live.fees.emptyClasses}
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              aria-label={financeCommT.finance.fees.classLabel}
+                              value={
+                                assignClassByFee[fee.id] ??
+                                (isDemoMode ? SAMPLE_CLASSES[2] : classOptions[0]?.value ?? '')
+                              }
+                              onChange={(e) =>
+                                setAssignClassByFee((prev) => ({ ...prev, [fee.id]: e.target.value }))
+                              }
+                              className="min-h-[44px] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text)]"
+                            >
+                              {classOptions.map((cls) => (
+                                <option key={cls.value} value={cls.value}>
+                                  {cls.label}
+                                </option>
+                              ))}
+                            </select>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={assigningFeeId === fee.id}
+                              onClick={() => void handleAssignClass(fee)}
+                            >
+                              {isDemoMode
+                                ? financeCommT.finance.fees.assignClassButton
+                                : financeCommT.finance.live.fees.assignClassButton}
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     ) : null}
                   </tr>

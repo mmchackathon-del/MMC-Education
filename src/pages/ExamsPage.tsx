@@ -10,9 +10,11 @@ import {
   ReportCardPanel,
   ResultsApprovalPanel,
 } from '../features/exams';
+import { APP_ENV } from '../config/env';
 import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { getAuthTranslations } from '../locales/auth';
 import { getExamsTranslations } from '../locales/exams';
 import {
   fetchAcademicClassesDetailed,
@@ -73,18 +75,19 @@ export default function ExamsPage() {
   // Shared hooks for language.
   const { language } = useLanguage();
   const examsT = getExamsTranslations(language);
+  const authT = getAuthTranslations(language);
   // Shared hooks for auth, active institution.
-  const { status, profile, user } = useAuth();
+  const { status, profileStatus, profile, user, refreshProfile } = useAuth();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
 
   const isConfigured = status !== 'unconfigured';
   const role: AppRole = profile?.primary_role ?? 'student';
-  const isPreview = status === 'unconfigured';
+  const isPreview = APP_ENV.allowDemoMode && status === 'unconfigured';
 
-  const allowManageExams = isPreview || canManageExams(role);
-  const allowEnterMarks = isPreview || canEnterExamMarks(role);
-  const allowApprove = isPreview || canApproveExamResults(role);
-  const allowManageGrading = isPreview || canManageGradingConfig(role);
+  const allowManageExams = isPreview || (Boolean(profile) && canManageExams(role));
+  const allowEnterMarks = isPreview || (Boolean(profile) && canEnterExamMarks(role));
+  const allowApprove = isPreview || (Boolean(profile) && canApproveExamResults(role));
+  const allowManageGrading = isPreview || (Boolean(profile) && canManageGradingConfig(role));
 
   // Memoize visible tabs across renders.
   const visibleTabs = useMemo<readonly ExamTab[]>(() => {
@@ -120,7 +123,7 @@ export default function ExamsPage() {
 
   // Memoized callback for load workspace.
   const loadWorkspace = useCallback(async () => {
-    if (!isConfigured || !activeInstitutionId) {
+    if (!isConfigured || !activeInstitutionId || !profile) {
       setExams([]);
       setSchedules([]);
       setSessions([]);
@@ -129,13 +132,14 @@ export default function ExamsPage() {
       setClasses([]);
       setSections([]);
       setSubjects([]);
+      setLoadError(null);
       return;
     }
     setLoading(true);
     setLoadError(null);
     try {
-      const [examRows, sessionRows, gradingData, classRows, sectionRows, subjectRows] =
-        await Promise.all([
+      const [examRes, sessionRes, gradingRes, classRes, sectionRes, subjectRes] =
+        await Promise.allSettled([
           fetchExaminations(activeInstitutionId),
           fetchAcademicSessions(activeInstitutionId),
           fetchGradingConfigs(activeInstitutionId),
@@ -143,22 +147,24 @@ export default function ExamsPage() {
           fetchClassSections(activeInstitutionId),
           fetchSubjects(activeInstitutionId),
         ]);
+      const examRows = examRes.status === 'fulfilled' ? examRes.value : [];
       setExams(examRows);
-      setSessions(sessionRows);
-      setGradingConfigs(gradingData.configs);
-      setGradeBoundaries(gradingData.boundaries);
-      setClasses(classRows);
-      setSections(sectionRows);
-      setSubjects(subjectRows);
+      setSessions(sessionRes.status === 'fulfilled' ? sessionRes.value : []);
+      setGradingConfigs(gradingRes.status === 'fulfilled' ? gradingRes.value.configs : []);
+      setGradeBoundaries(gradingRes.status === 'fulfilled' ? gradingRes.value.boundaries : []);
+      setClasses(classRes.status === 'fulfilled' ? classRes.value : []);
+      setSections(sectionRes.status === 'fulfilled' ? sectionRes.value : []);
+      setSubjects(subjectRes.status === 'fulfilled' ? subjectRes.value : []);
       setSelectedExamId((prev) =>
         examRows.some((e) => e.id === prev) ? prev : examRows[0]?.id ?? ''
       );
-    } catch {
-      setLoadError(examsT.common.errorGeneric);
+      if (examRes.status === 'rejected' && classRes.status === 'rejected') {
+        setLoadError(examsT.common.errorGeneric);
+      }
     } finally {
       setLoading(false);
     }
-  }, [isConfigured, activeInstitutionId, examsT.common.errorGeneric]);
+  }, [isConfigured, activeInstitutionId, profile, examsT.common.errorGeneric]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -235,7 +241,33 @@ export default function ExamsPage() {
         </div>
       </div>
 
-      {isConfigured && !activeInstitutionId ? (
+      {isConfigured && status === 'authenticated' && !profile ? (
+        <AlertBanner
+          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
+          title={
+            profileStatus === 'error'
+              ? authT.guards.profileErrorTitle
+              : profileStatus === 'loading'
+                ? authT.guards.loadingProfile
+                : authT.guards.profileMissingTitle
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {profileStatus === 'error'
+                ? authT.guards.profileErrorBody
+                : profileStatus === 'loading'
+                  ? user?.email ?? ''
+                  : authT.guards.profileMissingBody}
+            </span>
+            {profileStatus !== 'loading' ? (
+              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              </Button>
+            ) : null}
+          </div>
+        </AlertBanner>
+      ) : isConfigured && !activeInstitutionId ? (
         <AlertBanner tone="info" title={examsT.page.noInstitutionTitle}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{examsT.page.noInstitutionBody}</span>

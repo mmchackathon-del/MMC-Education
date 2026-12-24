@@ -8,7 +8,7 @@ import type {
   StudentParentLink,
   UserProfile,
 } from '../types';
-import { classifyProfileSyncError } from '../utils/authIdentity';
+import { classifyProfileSyncError, extractAuthUserIdentity } from '../utils/authIdentity';
 import { supabase } from './supabase';
 
 /**
@@ -38,7 +38,8 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 
 /**
  * Invokes the server-verified ensure_own_profile() RPC to initialize a missing profile row
- * strictly from auth.users metadata with least-privilege student/pending defaults.
+ * strictly from auth.users metadata with least-privilege student/pending defaults, with a
+ * guarded RLS-enforced insert fallback if the RPC has not yet been deployed.
  */
 export async function ensureOwnProfile(): Promise<{
   profile: UserProfile | null;
@@ -48,11 +49,45 @@ export async function ensureOwnProfile(): Promise<{
     return { profile: null, reason: 'not_configured' };
   }
   const { data, error } = await supabase.rpc('ensure_own_profile');
-  if (error) {
-    return { profile: null, reason: classifyProfileSyncError(error) };
+  if (!error) {
+    const row = Array.isArray(data) ? data[0] : data;
+    return { profile: (row as UserProfile | null) ?? null };
   }
-  const row = Array.isArray(data) ? data[0] : data;
-  return { profile: (row as UserProfile | null) ?? null };
+
+  const reason = classifyProfileSyncError(error);
+  if (reason === 'missing_rpc') {
+    const { data: userData } = await supabase.auth.getUser();
+    const authUser = userData?.user ?? null;
+    if (authUser) {
+      const identity = extractAuthUserIdentity(authUser);
+      if (identity) {
+        const { data: inserted, error: insertErr } = await supabase
+          .from('profiles')
+          .insert({
+            id: authUser.id,
+            email: identity.email || `${authUser.id}@users.local`,
+            full_name: identity.fullName || 'Student Member',
+            avatar_url: identity.avatarUrl,
+            primary_role: 'student',
+            account_status: 'pending',
+          })
+          .select(PROFILE_COLUMNS)
+          .maybeSingle();
+
+        if (!insertErr && inserted) {
+          return { profile: inserted as UserProfile };
+        }
+        if (insertErr && (insertErr as { code?: string }).code === '23505') {
+          const existing = await fetchUserProfile(authUser.id).catch(() => null);
+          if (existing) {
+            return { profile: existing };
+          }
+        }
+      }
+    }
+  }
+
+  return { profile: null, reason };
 }
 
 /**

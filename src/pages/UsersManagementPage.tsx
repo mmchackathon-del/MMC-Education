@@ -40,7 +40,15 @@ const STATUS_LIST: AccountStatus[] = ['active', 'pending', 'suspended', 'disable
 export function UsersManagementPage() {
   // Shared hooks for language, auth, active institution.
   const { language } = useLanguage();
-  const { profile: currentProfile, memberships: ownMemberships, configured } = useAuth();
+  const {
+    status,
+    profileStatus,
+    user,
+    profile: currentProfile,
+    memberships: ownMemberships,
+    refreshProfile,
+    configured,
+  } = useAuth();
   const { activeInstitutionId } = useActiveInstitution();
   const authT = getAuthTranslations(language);
 
@@ -158,6 +166,34 @@ export function UsersManagementPage() {
   return (
     <div className="space-y-8">
       <SectionHeading as="h1" title={authT.users.title} subtitle={authT.users.subtitle} />
+
+      {configured && status === 'authenticated' && !currentProfile ? (
+        <AlertBanner
+          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
+          title={
+            profileStatus === 'error'
+              ? authT.guards.profileErrorTitle
+              : profileStatus === 'loading'
+                ? authT.guards.loadingProfile
+                : authT.guards.profileMissingTitle
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {profileStatus === 'error'
+                ? authT.guards.profileErrorBody
+                : profileStatus === 'loading'
+                  ? user?.email ?? ''
+                  : authT.guards.profileMissingBody}
+            </span>
+            {profileStatus !== 'loading' ? (
+              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              </Button>
+            ) : null}
+          </div>
+        </AlertBanner>
+      ) : null}
 
       {feedback ? <AlertBanner tone={feedback.tone}>{feedback.text}</AlertBanner> : null}
 

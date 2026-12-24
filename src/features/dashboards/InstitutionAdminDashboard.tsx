@@ -17,7 +17,14 @@ import {
   fetchInstitutionDashboardStats,
   type DashboardRoleHighlights,
 } from '../../services/dashboard';
-import type { ActivityLogRecord, AppRole, InstitutionDashboardStats } from '../../types';
+import { fetchInstitutionFinanceSummary } from '../../services/finance';
+import type {
+  ActivityLogRecord,
+  AppRole,
+  InstitutionDashboardStats,
+  InstitutionFinanceSummary,
+} from '../../types';
+import { formatNpr } from '../../utils/finance';
 import { getRoleLabel } from '../../utils/rbac';
 import { QuickActionLinks } from './QuickActionLinks';
 
@@ -31,10 +38,11 @@ export function InstitutionAdminDashboard() {
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
   const workspaceT = getWorkspaceTranslations(language);
 
-  // Component state for stats, activity, highlights.
+  // Component state for stats, activity, highlights, and finance summary.
   const [stats, setStats] = useState<InstitutionDashboardStats | null>(null);
   const [activity, setActivity] = useState<ActivityLogRecord[]>([]);
   const [highlights, setHighlights] = useState<DashboardRoleHighlights | null>(null);
+  const [financeSummary, setFinanceSummary] = useState<InstitutionFinanceSummary | null>(null);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -42,6 +50,7 @@ export function InstitutionAdminDashboard() {
       setStats(null);
       setActivity([]);
       setHighlights(null);
+      setFinanceSummary(null);
       return;
     }
     let active = true;
@@ -51,11 +60,13 @@ export function InstitutionAdminDashboard() {
         () => ({ items: [] })
       ),
       fetchDashboardRoleHighlights({ institutionId: activeInstitutionId }).catch(() => null),
-    ]).then(([nextStats, nextActivity, nextHighlights]) => {
+      fetchInstitutionFinanceSummary(activeInstitutionId).catch(() => null),
+    ]).then(([nextStats, nextActivity, nextHighlights, nextFinance]) => {
       if (!active) return;
       setStats(nextStats);
       setActivity(nextActivity.items);
       setHighlights(nextHighlights);
+      setFinanceSummary(nextFinance);
     });
     return () => {
       active = false;
@@ -120,19 +131,29 @@ export function InstitutionAdminDashboard() {
           </p>
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[var(--color-text)]">
-              {workspaceT.dashboards.sections.feeOverview}
-            </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-info)]">
-              {language === 'ne' ? 'नमुना विवरण' : 'Preview'}
-            </span>
-          </div>
-          <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-            {language === 'ne'
-              ? 'प्रत्यक्ष बिलिङ सक्रिय नभएसम्म शुल्क व्यवस्थापनमा गैर-कारोबारी नमुना अभिलेख प्रयोग हुन्छ।'
-              : 'Fee administration uses non-transactional sample records until live billing is enabled.'}
-          </p>
+          <h3 className="text-sm font-bold text-[var(--color-text)]">
+            {workspaceT.dashboards.sections.feeOverview}
+          </h3>
+          {financeSummary ? (
+            <div className="space-y-1 text-xs text-[var(--color-text-secondary)]">
+              <p>
+                {workspaceT.dashboards.metrics.collectedFees}:{' '}
+                <span className="font-mono font-semibold text-[var(--color-text)]">
+                  {formatNpr(financeSummary.total_collected_npr)}
+                </span>
+              </p>
+              <p>
+                {workspaceT.dashboards.metrics.outstandingFees}:{' '}
+                <span className="font-mono font-semibold text-[var(--color-text)]">
+                  {formatNpr(financeSummary.total_outstanding_npr)}
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
+              {workspaceT.dashboards.emptyStates.noFees}
+            </p>
+          )}
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
           <h3 className="text-sm font-bold text-[var(--color-text)]">

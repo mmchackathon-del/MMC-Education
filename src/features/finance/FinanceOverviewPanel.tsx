@@ -28,15 +28,17 @@ import {
  * Props contract for FinanceOverviewPanel.
  */
 interface FinanceOverviewPanelProps {
+  isDemoMode?: boolean;
   summary: InstitutionFinanceSummary;
   monthlyCollections: DemoMonthlyCollectionPoint[];
   canViewOrgSummary: boolean;
 }
 
 /**
- * Financial overview presenting demo NPR KPIs, monthly trends, fee category charts, and NPR calculator.
+ * Financial overview presenting NPR KPIs, monthly trends, fee category charts, and NPR calculator.
  */
 export function FinanceOverviewPanel({
+  isDemoMode = false,
   summary,
   monthlyCollections,
   canViewOrgSummary,
@@ -93,39 +95,67 @@ export function FinanceOverviewPanel({
       {canViewOrgSummary ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <MetricStatCard
-            label={financeCommT.finance.overview.totalCollected}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.totalCollected
+                : financeCommT.finance.live.overview.totalCollected
+            }
             value={formatNpr(summary.total_collected_npr)}
-            hint={financeCommT.finance.demoMode.sampleTag}
+            hint={isDemoMode ? financeCommT.finance.demoMode.sampleTag : financeCommT.common.currencyLabel}
             icon={Wallet}
           />
           <MetricStatCard
-            label={financeCommT.finance.overview.totalOutstanding}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.totalOutstanding
+                : financeCommT.finance.live.overview.totalOutstanding
+            }
             value={formatNpr(summary.total_outstanding_npr)}
-            hint={`${financeCommT.finance.overview.overdueAccounts}: ${summary.overdue_accounts}`}
+            hint={`${
+              isDemoMode
+                ? financeCommT.finance.overview.overdueAccounts
+                : financeCommT.finance.live.overview.overdueAccounts
+            }: ${summary.overdue_accounts}`}
             icon={CreditCard}
           />
           <MetricStatCard
-            label={financeCommT.finance.overview.studentsWithRecords}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.studentsWithRecords
+                : financeCommT.finance.live.overview.studentsWithRecords
+            }
             value={String(summary.students_with_fee_records)}
-            hint={financeCommT.finance.demoMode.sampleTag}
+            hint={isDemoMode ? financeCommT.finance.demoMode.sampleTag : undefined}
             icon={Users}
           />
           <MetricStatCard
-            label={financeCommT.finance.overview.pendingVerifications}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.pendingVerifications
+                : financeCommT.finance.live.overview.pendingVerifications
+            }
             value={String(summary.pending_verifications)}
-            hint={financeCommT.finance.demoMode.sampleTag}
+            hint={isDemoMode ? financeCommT.finance.demoMode.sampleTag : undefined}
             icon={Clock}
           />
           <MetricStatCard
-            label={financeCommT.finance.overview.totalBilled}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.totalBilled
+                : financeCommT.finance.live.overview.totalBilled
+            }
             value={formatNpr(summary.total_billed_npr)}
-            hint={financeCommT.finance.demoMode.sampleTag}
+            hint={isDemoMode ? financeCommT.finance.demoMode.sampleTag : financeCommT.common.currencyLabel}
             icon={BarChart3}
           />
           <MetricStatCard
-            label={financeCommT.finance.overview.totalRefunded}
+            label={
+              isDemoMode
+                ? financeCommT.finance.overview.totalRefunded
+                : financeCommT.finance.live.overview.totalRefunded
+            }
             value={formatNpr(summary.total_refunded_npr)}
-            hint={financeCommT.finance.demoMode.sampleTag}
+            hint={isDemoMode ? financeCommT.finance.demoMode.sampleTag : financeCommT.common.currencyLabel}
             icon={RotateCcw}
           />
         </div>
@@ -136,70 +166,88 @@ export function FinanceOverviewPanel({
           <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-[var(--color-text)]">
-                {financeCommT.finance.overview.monthlyCollectionTitle}
+                {isDemoMode
+                  ? financeCommT.finance.overview.monthlyCollectionTitle
+                  : financeCommT.finance.live.overview.monthlyCollectionTitle}
               </h2>
-              <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-                {financeCommT.finance.demoMode.badge}
-              </span>
+              {isDemoMode ? (
+                <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                  {financeCommT.finance.demoMode.badge}
+                </span>
+              ) : null}
             </div>
-            <ul className="space-y-3">
-              {monthlyCollections.map((item) => {
-                const collectedPct = Math.max(4, Math.round((item.collectedNpr / maxMonthlyValue) * 100));
-                const billedPct = Math.max(4, Math.round((item.billedNpr / maxMonthlyValue) * 100));
-                return (
-                  <li key={item.monthKey} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs sm:text-sm">
-                      <span className="font-semibold text-[var(--color-text)]">
-                        {language === 'ne' ? item.labelNe : item.labelEn}
-                      </span>
-                      <span className="font-mono tabular-nums-strict text-[var(--color-text-secondary)]">
-                        {formatNpr(item.collectedNpr)} / {formatNpr(item.billedNpr)}
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="h-2.5 w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] overflow-hidden">
-                        <div
-                          className="h-full bg-[var(--color-primary)]"
-                          style={{ width: `${collectedPct}%` }}
-                          title={`${financeCommT.finance.overview.monthlyCollectedLabel}: ${formatNpr(item.collectedNpr)}`}
-                        />
-                      </div>
-                      <div className="h-1.5 w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] overflow-hidden">
-                        <div
-                          className="h-full bg-[var(--color-secondary)]"
-                          style={{ width: `${billedPct}%` }}
-                          title={`${financeCommT.finance.overview.monthlyBilledLabel}: ${formatNpr(item.billedNpr)}`}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[var(--color-text-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-[var(--radius-sm)] bg-[var(--color-primary)]" />
-                {financeCommT.finance.overview.monthlyCollectedLabel}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-[var(--radius-sm)] bg-[var(--color-secondary)]" />
-                {financeCommT.finance.overview.monthlyBilledLabel}
-              </span>
-            </div>
+            {monthlyCollections.length === 0 ? (
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {financeCommT.finance.live.overview.monthlyEmpty}
+              </p>
+            ) : (
+              <>
+                <ul className="space-y-3">
+                  {monthlyCollections.map((item) => {
+                    const collectedPct = Math.max(4, Math.round((item.collectedNpr / maxMonthlyValue) * 100));
+                    const billedPct = Math.max(4, Math.round((item.billedNpr / maxMonthlyValue) * 100));
+                    return (
+                      <li key={item.monthKey} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs sm:text-sm">
+                          <span className="font-semibold text-[var(--color-text)]">
+                            {language === 'ne' ? item.labelNe : item.labelEn}
+                          </span>
+                          <span className="font-mono tabular-nums-strict text-[var(--color-text-secondary)]">
+                            {formatNpr(item.collectedNpr)} / {formatNpr(item.billedNpr)}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="h-2.5 w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] overflow-hidden">
+                            <div
+                              className="h-full bg-[var(--color-primary)]"
+                              style={{ width: `${collectedPct}%` }}
+                              title={`${financeCommT.finance.overview.monthlyCollectedLabel}: ${formatNpr(item.collectedNpr)}`}
+                            />
+                          </div>
+                          <div className="h-1.5 w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] overflow-hidden">
+                            <div
+                              className="h-full bg-[var(--color-secondary)]"
+                              style={{ width: `${billedPct}%` }}
+                              title={`${financeCommT.finance.overview.monthlyBilledLabel}: ${formatNpr(item.billedNpr)}`}
+                            />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[var(--color-text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-[var(--radius-sm)] bg-[var(--color-primary)]" />
+                    {financeCommT.finance.overview.monthlyCollectedLabel}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-[var(--radius-sm)] bg-[var(--color-secondary)]" />
+                    {financeCommT.finance.overview.monthlyBilledLabel}
+                  </span>
+                </div>
+              </>
+            )}
           </SurfaceCard>
 
           <SurfaceCard className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-[var(--color-text)]">
-                {financeCommT.finance.overview.categoryBreakdownTitle}
+                {isDemoMode
+                  ? financeCommT.finance.overview.categoryBreakdownTitle
+                  : financeCommT.finance.live.overview.categoryBreakdownTitle}
               </h2>
-              <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-                {financeCommT.finance.demoMode.badge}
-              </span>
+              {isDemoMode ? (
+                <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                  {financeCommT.finance.demoMode.badge}
+                </span>
+              ) : null}
             </div>
             {!summary.category_breakdown.length ? (
               <p className="text-sm text-[var(--color-text-muted)]">
-                {financeCommT.finance.overview.categoryBreakdownEmpty}
+                {isDemoMode
+                  ? financeCommT.finance.overview.categoryBreakdownEmpty
+                  : financeCommT.finance.live.overview.categoryBreakdownEmpty}
               </p>
             ) : (
               <ul className="space-y-3">

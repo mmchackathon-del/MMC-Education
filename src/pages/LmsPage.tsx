@@ -18,6 +18,7 @@ import {
 import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { getAuthTranslations } from '../locales/auth';
 import { getLmsTranslations } from '../locales/lms';
 import {
   fetchAcademicClassesDetailed,
@@ -73,13 +74,14 @@ export default function LmsPage() {
   // Shared hooks for language.
   const { language } = useLanguage();
   const lmsT = getLmsTranslations(language);
+  const authT = getAuthTranslations(language);
   // Shared hooks for auth, active institution.
-  const { status, profile, user } = useAuth();
+  const { status, profileStatus, profile, user, refreshProfile } = useAuth();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
 
   const isConfigured = status !== 'unconfigured';
   const role: AppRole = profile?.primary_role ?? 'student';
-  const canManage = isConfigured && canManageLmsCourses(role);
+  const canManage = isConfigured && Boolean(profile) && canManageLmsCourses(role);
 
   // Component state for courses, classes, sections, subjects, members, and 2 more.
   const [courses, setCourses] = useState<LmsCourseRecord[]>([]);
@@ -121,18 +123,19 @@ export default function LmsPage() {
 
   // Memoized callback for load catalogue.
   const loadCatalogue = useCallback(async () => {
-    if (!isConfigured || !activeInstitutionId) {
+    if (!isConfigured || !activeInstitutionId || !profile) {
       setCourses([]);
       setClasses([]);
       setSections([]);
       setSubjects([]);
       setMembers([]);
+      setLoadError(null);
       return;
     }
     setLoading(true);
     setLoadError(null);
     try {
-      const [courseRows, classRows, secRows, subjRows, memberPage] = await Promise.all([
+      const [courseRes, classRes, secRes, subjRes, memberRes] = await Promise.allSettled([
         fetchLmsCourses({ institutionId: activeInstitutionId }),
         fetchAcademicClassesDetailed(activeInstitutionId),
         fetchClassSections(activeInstitutionId),
@@ -141,24 +144,26 @@ export default function LmsPage() {
           institutionId: activeInstitutionId,
           page: 1,
           pageSize: 200,
-        }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 200 })),
+        }),
       ]);
+      const courseRows = courseRes.status === 'fulfilled' ? courseRes.value : [];
       setCourses(courseRows);
-      setClasses(classRows);
-      setSections(secRows);
-      setSubjects(subjRows);
-      setMembers(memberPage.items);
+      setClasses(classRes.status === 'fulfilled' ? classRes.value : []);
+      setSections(secRes.status === 'fulfilled' ? secRes.value : []);
+      setSubjects(subjRes.status === 'fulfilled' ? subjRes.value : []);
+      setMembers(memberRes.status === 'fulfilled' ? memberRes.value.items : []);
       const activeId = selectedCourseIdRef.current;
       if (activeId) {
         const refreshed = courseRows.find((c) => c.id === activeId) ?? null;
         setSelectedCourse(refreshed);
       }
-    } catch {
-      setLoadError(lmsT.common.errorGeneric);
+      if (courseRes.status === 'rejected') {
+        setLoadError(lmsT.common.errorGeneric);
+      }
     } finally {
       setLoading(false);
     }
-  }, [isConfigured, activeInstitutionId, lmsT.common.errorGeneric]);
+  }, [isConfigured, activeInstitutionId, profile, lmsT.common.errorGeneric]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -325,7 +330,33 @@ export default function LmsPage() {
         ) : null}
       </div>
 
-      {isConfigured && !activeInstitutionId ? (
+      {isConfigured && status === 'authenticated' && !profile ? (
+        <AlertBanner
+          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
+          title={
+            profileStatus === 'error'
+              ? authT.guards.profileErrorTitle
+              : profileStatus === 'loading'
+                ? authT.guards.loadingProfile
+                : authT.guards.profileMissingTitle
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {profileStatus === 'error'
+                ? authT.guards.profileErrorBody
+                : profileStatus === 'loading'
+                  ? user?.email ?? ''
+                  : authT.guards.profileMissingBody}
+            </span>
+            {profileStatus !== 'loading' ? (
+              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              </Button>
+            ) : null}
+          </div>
+        </AlertBanner>
+      ) : isConfigured && !activeInstitutionId ? (
         <AlertBanner tone="info" title={lmsT.page.noInstitutionTitle}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{lmsT.page.noInstitutionBody}</span>
