@@ -91,3 +91,17 @@
    ```bash
    npm run lint
    ```
+
+---
+
+## ☁️ Deploy on Vercel
+
+This repository is pre-configured with `vercel.json` (Vite build, SPA route rewrites, security headers, and asset caching).
+
+1. Import the repository into **Vercel** (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
+2. Add environment variables in Vercel Project Settings:
+   - `VITE_APP_ENV=production`
+   - `VITE_SUPABASE_URL` (your Supabase project URL)
+   - `VITE_SUPABASE_ANON_KEY` (your Supabase public `anon` key)
+3. Apply the database backend by running `supabase/complete_schema.sql` in the Supabase SQL Editor.
+4. Update `public/robots.txt` and `public/sitemap.xml` with your production domain. See `DEPLOYMENT.md` for full operations guidance.

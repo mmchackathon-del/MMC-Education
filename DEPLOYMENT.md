@@ -27,7 +27,7 @@ Configure public client variables via `.env` (local) or Vercel Project Environme
 
 ## 3. Supabase Database & Security Setup
 
-Execute all SQL migrations **in exact numerical order** inside the Supabase SQL Editor or via `supabase db push`:
+Execute `supabase/complete_schema.sql` inside the Supabase SQL Editor for a single-file setup, or apply the individual SQL migrations **in exact numerical order** via `supabase db push`:
 
 1. `supabase/migrations/0001_phase02_auth_rbac.sql` — Institutions, roles, permissions, profiles, memberships, parent links, and core RLS helpers.
 2. `supabase/migrations/0002_phase03_dashboards_institutions.sql` — Institution settings, academic sessions, departments, classes, and `activity_logs` triggers.
