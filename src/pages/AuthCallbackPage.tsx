@@ -12,7 +12,7 @@ import {
   consumePendingAuthRedirect,
 } from '../services/auth';
 import { resolveAuthErrorMessage } from '../utils/authErrors';
-import { getRoleRedirectPath } from '../utils/rbac';
+import { getRoleRedirectPath, sanitizeRedirectPath } from '../utils/rbac';
 
 /**
  * Completes Supabase PKCE OAuth callbacks (Google Sign-In / Registration) with safe post-login redirect.
@@ -64,7 +64,12 @@ export function AuthCallbackPage() {
         if (!mountedRef.current) {
           return;
         }
-        const fallback = getRoleRedirectPath(profile?.primary_role ?? 'student');
+        const roleFallback = getRoleRedirectPath(profile?.primary_role ?? 'student');
+        const urlNext =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('next')
+            : null;
+        const fallback = sanitizeRedirectPath(urlNext, roleFallback);
         const target = consumePendingAuthRedirect(fallback);
         // Strip one-time PKCE code or provider hash params before entering the workspace.
         navigateRef.current(target, { replace: true });
