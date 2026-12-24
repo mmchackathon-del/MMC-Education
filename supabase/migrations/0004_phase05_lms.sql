@@ -646,6 +646,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Storage RLS policies enforcing path convention: {institution_id}/{course_id}/...
 -- Submissions convention: {institution_id}/{course_id}/{assignment_id}/{student_user_id}/...
+DROP POLICY IF EXISTS "lms_materials_select" ON storage.objects;
 CREATE POLICY "lms_materials_select"
   ON storage.objects FOR SELECT TO authenticated
   USING (
@@ -654,6 +655,7 @@ CREATE POLICY "lms_materials_select"
     AND public.can_access_lms_course(((storage.foldername(name))[2])::uuid)
   );
 
+DROP POLICY IF EXISTS "lms_materials_insert" ON storage.objects;
 CREATE POLICY "lms_materials_insert"
   ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
@@ -662,6 +664,7 @@ CREATE POLICY "lms_materials_insert"
     AND public.can_manage_lms_course(((storage.foldername(name))[2])::uuid)
   );
 
+DROP POLICY IF EXISTS "lms_materials_delete" ON storage.objects;
 CREATE POLICY "lms_materials_delete"
   ON storage.objects FOR DELETE TO authenticated
   USING (
@@ -670,6 +673,7 @@ CREATE POLICY "lms_materials_delete"
     AND public.can_manage_lms_course(((storage.foldername(name))[2])::uuid)
   );
 
+DROP POLICY IF EXISTS "lms_submissions_select" ON storage.objects;
 CREATE POLICY "lms_submissions_select"
   ON storage.objects FOR SELECT TO authenticated
   USING (
@@ -683,6 +687,7 @@ CREATE POLICY "lms_submissions_select"
     )
   );
 
+DROP POLICY IF EXISTS "lms_submissions_insert" ON storage.objects;
 CREATE POLICY "lms_submissions_insert"
   ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
@@ -693,6 +698,7 @@ CREATE POLICY "lms_submissions_insert"
     AND public.can_access_lms_course(((storage.foldername(name))[2])::uuid)
   );
 
+DROP POLICY IF EXISTS "lms_submissions_delete" ON storage.objects;
 CREATE POLICY "lms_submissions_delete"
   ON storage.objects FOR DELETE TO authenticated
   USING (

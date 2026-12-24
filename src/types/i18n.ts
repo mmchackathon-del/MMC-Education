@@ -163,6 +163,7 @@ export interface TranslationDictionary {
     messageLabel: string;
     messagePlaceholder: string;
     submitButton: string;
+    submittingButton: string;
     note: string;
     errors: {
       nameRequired: string;
@@ -170,6 +171,8 @@ export interface TranslationDictionary {
       emailInvalid: string;
       phoneInvalid: string;
       messageMin: string;
+      notConfigured: string;
+      submitFailed: string;
     };
     successTitle: string;
     successBody: string;

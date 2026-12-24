@@ -74,8 +74,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   // Component state for sidebar open, profile menu open.
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  // Ref tracking profile menu ref.
+  // Refs for profile menu and drawer focus management.
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const profileButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarCloseRef = useRef<HTMLButtonElement | null>(null);
   const isSignedIn = status === 'authenticated';
 
   // Async handler for handle sign out.
@@ -92,15 +95,28 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     setProfileMenuOpen(false);
   }, [pathname]);
 
-  // Support Escape key closing for mobile drawer and profile menu.
+  // Move focus into the mobile drawer close button when opened.
+  useEffect(() => {
+    if (sidebarOpen) {
+      window.requestAnimationFrame(() => sidebarCloseRef.current?.focus());
+    }
+  }, [sidebarOpen]);
+
+  // Support Escape key closing for mobile drawer and profile menu with focus restoration.
   useEffect(() => {
     if (!sidebarOpen && !profileMenuOpen) {
       return undefined;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setSidebarOpen(false);
-        setProfileMenuOpen(false);
+        if (sidebarOpen) {
+          setSidebarOpen(false);
+          sidebarToggleRef.current?.focus();
+        }
+        if (profileMenuOpen) {
+          setProfileMenuOpen(false);
+          profileButtonRef.current?.focus();
+        }
       }
     };
     const handlePointerDown = (event: MouseEvent) => {
@@ -212,6 +228,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       {/* Mobile slide-over sidebar drawer */}
       {sidebarOpen ? (
         <div
+          id="dashboard-mobile-drawer"
           className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal="true"
@@ -219,7 +236,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         >
           <div
             className="absolute inset-0 bg-black/50"
-            onClick={() => setSidebarOpen(false)}
+            onClick={() => {
+              setSidebarOpen(false);
+              sidebarToggleRef.current?.focus();
+            }}
           />
           <aside className="relative flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-md)]">
             <div className="flex h-[var(--header-height)] items-center justify-between border-b border-[var(--color-border)] px-4">
@@ -236,16 +256,20 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 <span>{t.meta.siteName}</span>
               </AppLink>
               <button
+                ref={sidebarCloseRef}
                 type="button"
-                onClick={() => setSidebarOpen(false)}
+                onClick={() => {
+                  setSidebarOpen(false);
+                  sidebarToggleRef.current?.focus();
+                }}
                 aria-label={t.a11y.closeMenu}
-                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] text-[var(--color-text)] cursor-pointer"
+                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer transition-colors"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <nav className="flex-1 space-y-1 p-4 overflow-y-auto">
+            <nav aria-label={t.a11y.dashboardNavigation} className="flex-1 space-y-1 p-4 overflow-y-auto">
               {DASHBOARD_NAV_ITEMS.map((item) => {
                 const Icon = ICONS[item.labelKey as keyof typeof ICONS] ?? LayoutGrid;
                 const isActive =
@@ -312,11 +336,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         <header className="app-shell-header sticky top-0 z-30 flex h-[var(--header-height)] items-center justify-between gap-2 sm:gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={sidebarToggleRef}
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={t.a11y.toggleSidebar}
               aria-expanded={sidebarOpen}
-              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer lg:hidden"
+              aria-controls="dashboard-mobile-drawer"
+              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -345,12 +371,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             {/* Accessible profile menu dropdown */}
             <div className="relative" ref={profileMenuRef}>
               <button
+                ref={profileButtonRef}
                 type="button"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
                 aria-label={workspaceT.common.profileMenu}
-                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-xs font-bold text-[var(--color-text)] hover:bg-[var(--color-accent-soft)] cursor-pointer transition-colors"
+                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-xs font-bold text-[var(--color-text)] hover:bg-[var(--color-accent-soft)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors"
               >
                 {isSignedIn ? (
                   getInitials(profile?.full_name ?? user?.email)

@@ -1,5 +1,5 @@
 // Module imports and dependencies.
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Lock, RefreshCw } from 'lucide-react';
 import {
   AlertBanner,
@@ -92,7 +92,12 @@ export default function LmsPage() {
 
   // Component state for selected course, active tab.
   const [selectedCourse, setSelectedCourse] = useState<LmsCourseRecord | null>(null);
+  const selectedCourseIdRef = useRef<string | null>(null);
   const [activeTab, setActiveTab] = useState<CourseTab>('lessons');
+
+  useEffect(() => {
+    selectedCourseIdRef.current = selectedCourse?.id ?? null;
+  }, [selectedCourse]);
 
   // Selected course outline and progress
   const [modules, setModules] = useState<LmsModuleRecord[]>([]);
@@ -143,8 +148,9 @@ export default function LmsPage() {
       setSections(secRows);
       setSubjects(subjRows);
       setMembers(memberPage.items);
-      if (selectedCourse) {
-        const refreshed = courseRows.find((c) => c.id === selectedCourse.id) ?? null;
+      const activeId = selectedCourseIdRef.current;
+      if (activeId) {
+        const refreshed = courseRows.find((c) => c.id === activeId) ?? null;
         setSelectedCourse(refreshed);
       }
     } catch {
@@ -152,14 +158,12 @@ export default function LmsPage() {
     } finally {
       setLoading(false);
     }
-  }, [isConfigured, activeInstitutionId, selectedCourse, lmsT.common.errorGeneric]);
+  }, [isConfigured, activeInstitutionId, lmsT.common.errorGeneric]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
     void loadCatalogue();
-    // Load catalogue only when institution or config changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConfigured, activeInstitutionId]);
+  }, [loadCatalogue]);
 
   // Memoized callback for load outline.
   const loadOutline = useCallback(async () => {

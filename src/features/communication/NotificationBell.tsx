@@ -17,7 +17,7 @@ export function NotificationBell() {
 
   return (
     <AppLink
-      to="/dashboard/communication"
+      to="/dashboard/communication?tab=notifications"
       aria-label={
         unreadCount > 0
           ? `${financeCommT.communication.notifications.bellLabel} (${unreadCount})`

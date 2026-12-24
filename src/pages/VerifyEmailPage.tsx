@@ -5,6 +5,7 @@ import { useLanguage } from '../hooks/useLanguage';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { getAuthTranslations } from '../locales/auth';
 import { resendVerificationEmail } from '../services/auth';
+import { resolveAuthErrorMessage } from '../utils/authErrors';
 import { isValidEmail } from '../utils/authValidation';
 
 /**
@@ -15,23 +16,31 @@ export function VerifyEmailPage() {
   const { language } = useLanguage();
   const authT = getAuthTranslations(language);
 
-  // Component state for email, error, resent, submitting.
+  // Component state for email, error, auth error, resent, submitting.
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [authError, setAuthError] = useState<string | undefined>();
   const [resent, setResent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Handles resend event asynchronously.
+  // Handles resend event asynchronously without masking backend or configuration errors.
   const handleResend = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setAuthError(undefined);
+    setResent(false);
     if (!isValidEmail(email)) {
       setError(authT.auth.errors.emailInvalid);
       return;
     }
     setError(undefined);
     setSubmitting(true);
-    await resendVerificationEmail(email);
+    const result = await resendVerificationEmail(email);
     setSubmitting(false);
+
+    if (!result.ok) {
+      setAuthError(resolveAuthErrorMessage(result.errorCode, authT));
+      return;
+    }
     setResent(true);
   };
 
@@ -42,6 +51,7 @@ export function VerifyEmailPage() {
           <p>{authT.auth.verifyBody}</p>
         </AlertBanner>
 
+        {authError ? <AlertBanner tone="error">{authError}</AlertBanner> : null}
         {resent ? <AlertBanner tone="success">{authT.auth.resendSuccess}</AlertBanner> : null}
 
         <form onSubmit={handleResend} noValidate className="space-y-4">
@@ -55,12 +65,13 @@ export function VerifyEmailPage() {
             onChange={(e) => {
               setEmail(e.target.value);
               if (error) setError(undefined);
+              if (authError) setAuthError(undefined);
             }}
             error={error}
             required
           />
           <Button type="submit" variant="outline" fullWidth disabled={submitting}>
-            {authT.auth.resendVerification}
+            {submitting ? authT.auth.sending : authT.auth.resendVerification}
           </Button>
         </form>
 

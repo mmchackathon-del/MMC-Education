@@ -60,6 +60,14 @@ test('validates account accessibility and safe post-login redirects', () => {
   assert.equal(getRoleRedirectPath('student'), '/dashboard/profile');
 
   assert.equal(sanitizeRedirectPath('/dashboard/profile', '/dashboard'), '/dashboard/profile');
+  assert.equal(
+    sanitizeRedirectPath('/dashboard/institutions/detail?id=inst-1', '/dashboard'),
+    '/dashboard/institutions/detail?id=inst-1'
+  );
+  assert.equal(
+    sanitizeRedirectPath('/dashboard/communication?tab=notifications', '/dashboard'),
+    '/dashboard/communication?tab=notifications'
+  );
   assert.equal(sanitizeRedirectPath('https://evil.example/phish', '/dashboard'), '/dashboard');
   assert.equal(sanitizeRedirectPath('//evil.example', '/dashboard'), '/dashboard');
   assert.equal(sanitizeRedirectPath('javascript:alert(1)', '/dashboard'), '/dashboard');

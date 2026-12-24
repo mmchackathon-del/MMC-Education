@@ -1,5 +1,5 @@
 // Module imports and dependencies.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import {
   AlertBanner,
@@ -8,18 +8,25 @@ import {
   PasswordInput,
   TextInput,
 } from '../components';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
+import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { useRouter } from '../hooks/useRouter';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { getAuthTranslations } from '../locales/auth';
-import { signUpWithEmail } from '../services/auth';
+import { signInWithGoogle, signUpWithEmail } from '../services/auth';
+import { resolveAuthErrorMessage } from '../utils/authErrors';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/authValidation';
+import { getRoleRedirectPath } from '../utils/rbac';
 
 /**
- * Self-registration form preventing privileged role selection from the client.
+ * Self-registration form supporting email/password and Google OAuth while preventing client-supplied roles.
  */
 export function RegisterPage() {
-  // Shared hooks for language.
+  // Shared hooks for language, auth, router.
   const { language } = useLanguage();
+  const { navigate } = useRouter();
+  const { status, profile, refreshProfile } = useAuth();
   const authT = getAuthTranslations(language);
 
   // Component state for full name, email, password, confirm password, errors.
@@ -34,11 +41,19 @@ export function RegisterPage() {
     confirm?: string;
     auth?: string;
   }>({});
-  // Component state for submitting, registered.
+  // Component state for submitting, google loading, registered.
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
 
   const strength = evaluatePasswordStrength(password);
+
+  // Redirect already-authenticated users to their assigned workspace.
+  useEffect(() => {
+    if (status === 'authenticated' && profile) {
+      navigate(getRoleRedirectPath(profile.primary_role), { replace: true });
+    }
+  }, [status, profile, navigate]);
 
   // Handles submit event asynchronously.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -69,15 +84,30 @@ export function RegisterPage() {
 
     if (!result.ok) {
       setErrors({
-        auth:
-          result.errorMessage === 'not_configured'
-            ? authT.auth.errors.notConfiguredError
-            : authT.auth.errors.genericAuthError,
+        auth: resolveAuthErrorMessage(result.errorCode, authT),
       });
       return;
     }
 
+    // When email confirmation is disabled in Supabase, session starts immediately.
+    if (!result.requiresEmailConfirmation && result.userId) {
+      const refreshed = await refreshProfile(result.userId);
+      navigate(getRoleRedirectPath(refreshed?.primary_role ?? 'student'), { replace: true });
+      return;
+    }
+
     setRegistered(true);
+  };
+
+  // Handles Google OAuth registration/sign-in via Supabase PKCE redirect.
+  const handleGoogleSignUp = async () => {
+    setErrors({});
+    setGoogleLoading(true);
+    const result = await signInWithGoogle('/dashboard/profile');
+    if (!result.ok) {
+      setGoogleLoading(false);
+      setErrors({ auth: resolveAuthErrorMessage(result.errorCode, authT) });
+    }
   };
 
   const rules = [
@@ -86,6 +116,8 @@ export function RegisterPage() {
     { met: strength.hasLower, label: authT.auth.ruleLower },
     { met: strength.hasNumber, label: authT.auth.ruleNumber },
   ];
+
+  const busy = submitting || googleLoading;
 
   return (
     <AuthLayout title={authT.auth.registerTitle} subtitle={authT.auth.registerSubtitle}>
@@ -102,92 +134,114 @@ export function RegisterPage() {
           </AppLink>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div className="space-y-4">
           <AlertBanner tone="info">{authT.auth.registerRoleNotice}</AlertBanner>
           {errors.auth ? <AlertBanner tone="error">{errors.auth}</AlertBanner> : null}
 
-          <TextInput
-            id="register-name"
-            autoComplete="name"
-            label={authT.auth.fullNameLabel}
-            placeholder={authT.auth.fullNamePlaceholder}
-            value={fullName}
-            onChange={(e) => {
-              setFullName(e.target.value);
-              if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
-            }}
-            error={errors.name}
-            required
+          <GoogleAuthButton
+            label={authT.auth.googleContinue}
+            loadingLabel={authT.auth.googleConnecting}
+            loading={googleLoading}
+            disabled={submitting}
+            onClick={() => void handleGoogleSignUp()}
           />
 
-          <TextInput
-            id="register-email"
-            type="email"
-            autoComplete="email"
-            label={authT.auth.emailLabel}
-            placeholder={authT.auth.emailPlaceholder}
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
-            }}
-            error={errors.email}
-            required
-          />
+          <div className="relative flex items-center py-1" aria-hidden="true">
+            <div className="flex-1 border-t border-[var(--color-border)]" />
+            <span className="px-3 text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+              {authT.auth.orDivider}
+            </span>
+            <div className="flex-1 border-t border-[var(--color-border)]" />
+          </div>
 
-          <PasswordInput
-            id="register-password"
-            autoComplete="new-password"
-            label={authT.auth.passwordLabel}
-            placeholder={authT.auth.passwordPlaceholder}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
-            }}
-            error={errors.password}
-            required
-          />
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <TextInput
+              id="register-name"
+              autoComplete="name"
+              label={authT.auth.fullNameLabel}
+              placeholder={authT.auth.fullNamePlaceholder}
+              value={fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              error={errors.name}
+              disabled={busy}
+              required
+            />
 
-          <ul
-            aria-label={authT.auth.passwordRulesTitle}
-            className="grid grid-cols-1 gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 text-xs sm:grid-cols-2"
-          >
-            {rules.map((rule) => (
-              <li
-                key={rule.label}
-                className={[
-                  'flex items-center gap-1.5',
-                  rule.met ? 'text-[var(--color-success)]' : 'text-[var(--color-text-muted)]',
-                ].join(' ')}
-              >
-                {rule.met ? (
-                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{rule.label}</span>
-              </li>
-            ))}
-          </ul>
+            <TextInput
+              id="register-email"
+              type="email"
+              autoComplete="email"
+              label={authT.auth.emailLabel}
+              placeholder={authT.auth.emailPlaceholder}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+              }}
+              error={errors.email}
+              disabled={busy}
+              required
+            />
 
-          <PasswordInput
-            id="register-confirm"
-            autoComplete="new-password"
-            label={authT.auth.confirmPasswordLabel}
-            placeholder={authT.auth.confirmPasswordPlaceholder}
-            value={confirmPassword}
-            onChange={(e) => {
-              setConfirmPassword(e.target.value);
-              if (errors.confirm) setErrors((prev) => ({ ...prev, confirm: undefined }));
-            }}
-            error={errors.confirm}
-            required
-          />
+            <PasswordInput
+              id="register-password"
+              autoComplete="new-password"
+              label={authT.auth.passwordLabel}
+              placeholder={authT.auth.passwordPlaceholder}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+              }}
+              error={errors.password}
+              disabled={busy}
+              required
+            />
 
-          <Button type="submit" fullWidth disabled={submitting}>
-            {submitting ? authT.auth.registering : authT.auth.registerButton}
-          </Button>
+            <ul
+              aria-label={authT.auth.passwordRulesTitle}
+              className="grid grid-cols-1 gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 text-xs sm:grid-cols-2"
+            >
+              {rules.map((rule) => (
+                <li
+                  key={rule.label}
+                  className={[
+                    'flex items-center gap-1.5',
+                    rule.met ? 'text-[var(--color-success)]' : 'text-[var(--color-text-muted)]',
+                  ].join(' ')}
+                >
+                  {rule.met ? (
+                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{rule.label}</span>
+                </li>
+              ))}
+            </ul>
+
+            <PasswordInput
+              id="register-confirm"
+              autoComplete="new-password"
+              label={authT.auth.confirmPasswordLabel}
+              placeholder={authT.auth.confirmPasswordPlaceholder}
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (errors.confirm) setErrors((prev) => ({ ...prev, confirm: undefined }));
+              }}
+              error={errors.confirm}
+              disabled={busy}
+              required
+            />
+
+            <Button type="submit" fullWidth disabled={busy}>
+              {submitting ? authT.auth.registering : authT.auth.registerButton}
+            </Button>
+          </form>
 
           <p className="border-t border-[var(--color-border)] pt-4 text-center text-sm text-[var(--color-text-secondary)]">
             {authT.auth.hasAccountPrompt}{' '}
@@ -198,7 +252,7 @@ export function RegisterPage() {
               {authT.nav.signIn}
             </AppLink>
           </p>
-        </form>
+        </div>
       )}
     </AuthLayout>
   );

@@ -37,14 +37,22 @@ Execute `supabase/complete_schema.sql` inside the Supabase SQL Editor for a sing
 6. `supabase/migrations/0006_phase07_finance_communication.sql` — Finance schema, notices, conversations, messages, notifications, and realtime publication.
 7. `supabase/migrations/0007_phase07_finance_demo_guard.sql` — Removes gateway credential columns and locks Demo Mode safety boundaries.
 8. `supabase/migrations/0008_phase08_security_audit_fixes.sql` — Hardens `conversations` and `class_specific` notice RLS, adds security/exam/subject audit triggers, and creates search indexes.
+9. `supabase/migrations/0009_phase09_auth_inquiries_hardening.sql` — Upgrades `handle_new_user()` for Google OAuth metadata (`name` / `picture`) and creates the RLS-protected `institution_inquiries` table.
 
 ### Supabase Auth Configuration
 In **Authentication -> URL Configuration**:
 - Set **Site URL** to your production domain (e.g., `https://sikshanepal.example`).
 - Add Redirect URLs:
+  - `https://<your-domain>/auth/callback`
   - `https://<your-domain>/verify-email`
   - `https://<your-domain>/reset-password`
   - `https://<your-domain>/login`
+
+### Google OAuth Provider Setup (No Frontend Secrets)
+1. In Google Cloud Console (**APIs & Services -> Credentials**), create an **OAuth 2.0 Client ID (Web application)**.
+2. Add your app origin(s) to **Authorized JavaScript origins** (e.g., `https://<your-domain>`, `http://localhost:3000`).
+3. Add your Supabase callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) to **Authorized redirect URIs**.
+4. In the Supabase Dashboard (**Authentication -> Providers -> Google**), enable Google and paste the **Client ID** and **Client Secret** there (never into `VITE_*` frontend variables).
 
 ### Supabase Storage & Realtime Verification
 Verify the storage buckets provisioned by migrations (`0001`, `0002`, `0004`, `0006`) exist and respect private signed-URL access:

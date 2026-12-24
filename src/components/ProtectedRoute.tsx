@@ -30,9 +30,9 @@ export function ProtectedRoute({
   allowUnconfiguredPreview = false,
 }: ProtectedRouteProps) {
   // Shared hooks for auth, language, router.
-  const { status, profile, signOut } = useAuth();
+  const { status, profile, signOut, refreshProfile } = useAuth();
   const { language } = useLanguage();
-  const { pathname } = useRouter();
+  const { pathname, search } = useRouter();
   const authT = getAuthTranslations(language);
 
   if (status === 'loading') {
@@ -89,7 +89,7 @@ export function ProtectedRoute({
   }
 
   if (status === 'unauthenticated' || status === 'error') {
-    const nextUrl = encodeURIComponent(pathname);
+    const nextUrl = encodeURIComponent(`${pathname}${search}`);
     return (
       <SurfaceCard className="max-w-xl space-y-5">
         <AlertBanner tone="info" title={authT.auth.loginTitle}>
@@ -101,6 +101,24 @@ export function ProtectedRoute({
         >
           {authT.guards.goToLogin}
         </AppLink>
+      </SurfaceCard>
+    );
+  }
+
+  if (allowedRoles && !profile) {
+    return (
+      <SurfaceCard className="max-w-xl space-y-5">
+        <AlertBanner tone="warning" title={authT.guards.profileMissingTitle}>
+          <p>{authT.guards.profileMissingBody}</p>
+        </AlertBanner>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => void refreshProfile()}>
+            {authT.guards.retryButton}
+          </Button>
+          <Button variant="outline" onClick={() => void signOut()}>
+            {authT.guards.signOutButton}
+          </Button>
+        </div>
       </SurfaceCard>
     );
   }

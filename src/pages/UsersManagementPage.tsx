@@ -241,8 +241,9 @@ export function UsersManagementPage() {
                       <select
                         aria-label={`${authT.users.assignRoleLabel}: ${member.full_name}`}
                         value={member.primary_role}
+                        disabled={member.primary_role === 'super_admin' && actorRole !== 'super_admin'}
                         onChange={(e) => void handleRoleChange(member.id, e.target.value as AppRole)}
-                        className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer"
+                        className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {ALL_ROLES.map((r) => (
                           <option

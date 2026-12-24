@@ -52,7 +52,7 @@ export function Button({
       type={type}
       className={[
         'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] font-semibold whitespace-nowrap shrink-0 cursor-pointer',
-        'transition-colors duration-150 disabled:opacity-55 disabled:cursor-not-allowed',
+        'transition-colors duration-150 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100',
         VARIANT_STYLES[variant],
         SIZE_STYLES[size],
         fullWidth ? 'w-full' : '',

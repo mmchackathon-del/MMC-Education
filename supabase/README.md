@@ -18,9 +18,9 @@ VITE_SUPABASE_ANON_KEY="your-public-anon-key"
 ```
 
 ## 3. Apply Database Migration & RLS Policies
-**One-shot setup (recommended):** Open the Supabase **SQL Editor** and run the single consolidated file `supabase/complete_schema.sql` (which merges all 8 migrations `0001` through `0008` in exact execution order).
+**One-shot setup (recommended):** Open the Supabase **SQL Editor** and run the single consolidated file `supabase/complete_schema.sql` (which merges all 9 migrations `0001` through `0009` in exact execution order).
 
-Alternatively, to apply migrations individually in sequence, start with `supabase/migrations/0001_phase02_auth_rbac.sql` and follow Sections 6–10 below.
+Alternatively, to apply migrations individually in sequence, start with `supabase/migrations/0001_phase02_auth_rbac.sql` and follow Sections 6–11 below.
 
 This creates:
 - `institutions`, `roles`, `permissions`, `role_permissions`
@@ -33,10 +33,14 @@ This creates:
 In **Authentication -> URL Configuration**:
 - Set **Site URL** to your deployed app URL.
 - Add allowed **Redirect URLs**:
+  - `http://localhost:3000/auth/callback`
   - `http://localhost:3000/reset-password`
   - `http://localhost:3000/verify-email`
+  - `<YOUR_DEPLOYED_URL>/auth/callback`
   - `<YOUR_DEPLOYED_URL>/reset-password`
   - `<YOUR_DEPLOYED_URL>/verify-email`
+
+To enable Google Sign-In, open **Authentication -> Providers -> Google**, toggle it on, and add your Google Cloud OAuth 2.0 Web Client ID and Client Secret there (never place OAuth secrets in frontend code or `VITE_*` variables). Configure your Google OAuth Authorized Redirect URI to `https://<your-project-ref>.supabase.co/auth/v1/callback`.
 
 ## 5. Promote the First Super Administrator
 After signing up with your own account through `/register` and confirming your email, promote it safely via SQL Editor:
@@ -104,3 +108,11 @@ This configures:
 - Communication schema (fully active): `notices`, `conversations`, `conversation_participants`, `messages`, and `notifications` (with partial unique `(recipient_user_id, dedupe_key)` deduplication index)
 - Realtime replication enabled idempotently on `public.messages` and `public.notifications`
 - Financial schema preserved non-destructively in `0006` while `0007` disables `payment_gateway_configs` client access and revokes client execution of transactional payment/refund RPCs so the application operates strictly in Finance DEMO MODE with zero real financial transactions or third-party payment gateways.
+
+## 11. Apply Phase 09 Migration (Google OAuth Profile Sync & Persistent Inquiries)
+After running `0001` through `0008`, execute `supabase/migrations/0009_phase09_auth_inquiries_hardening.sql` in the Supabase **SQL Editor** (already included in `supabase/complete_schema.sql`).
+
+This additive, non-destructive migration adds:
+- Upgraded `public.handle_new_user()` trigger that reads `full_name` or `name` and validated `https://`-only `avatar_url` or `picture` metadata from Google OAuth sign-ups while strictly locking initial `primary_role` to `'student'` and `account_status` to `'pending'`
+- Persistent `public.institution_inquiries` table with server-side validation constraints, `updated_at` trigger, and strict RLS allowing public/authenticated submission strictly with `status = 'new'` and `reviewed_by IS NULL`, while restricting `SELECT`, `UPDATE`, and `DELETE` exclusively to active `super_admin` accounts
+

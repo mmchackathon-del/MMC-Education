@@ -1,21 +1,29 @@
 // Module imports and dependencies.
-import { useEffect, useState, type FormEvent } from 'react';
-import { MessageSquare, Send } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { MessageSquare, Plus, Send } from 'lucide-react';
 import {
   AlertBanner,
   Button,
+  SelectInput,
   SurfaceCard,
+  TextAreaInput,
   TextInput,
 } from '../../components';
 import { useLanguage } from '../../hooks/useLanguage';
 import { getFinanceCommTranslations } from '../../locales/financeComm';
 import {
+  createConversation,
   fetchMessages,
   markConversationRead,
   sendMessage,
 } from '../../services/communication';
 import { supabase } from '../../services/supabase';
-import type { ConversationRecord, MessageRecord } from '../../types';
+import type {
+  ConversationRecord,
+  ConversationType,
+  InstitutionMemberRow,
+  MessageRecord,
+} from '../../types';
 
 /**
  * Props contract for MessagingPanel.
@@ -25,6 +33,8 @@ interface MessagingPanelProps {
   currentUserId: string | null;
   isConfigured: boolean;
   conversations: ConversationRecord[];
+  members?: InstitutionMemberRow[];
+  onRefresh?: () => Promise<void>;
 }
 
 /**
@@ -35,17 +45,36 @@ export function MessagingPanel({
   currentUserId,
   isConfigured,
   conversations,
+  members = [],
+  onRefresh,
 }: MessagingPanelProps) {
   // Shared hooks for language.
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
 
-  // Component state for selected id, messages, draft, sending, error.
+  // Component state for selected id, messages, draft, sending, error, new-thread form.
   const [selectedId, setSelectedId] = useState<string>('');
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showNewForm, setShowNewForm] = useState(false);
+  const [newSubject, setNewSubject] = useState('');
+  const [newType, setNewType] = useState<ConversationType>('direct_teacher_student');
+  const [recipientId, setRecipientId] = useState('');
+  const [initialMessage, setInitialMessage] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const recipientOptions = useMemo(
+    () =>
+      members
+        .filter((m) => m.user_id !== currentUserId)
+        .map((m) => ({
+          value: m.user_id,
+          label: `${m.profile?.full_name || m.profile?.email || m.user_id} (${m.role_key})`,
+        })),
+    [members, currentUserId]
+  );
 
   const activeConversation =
     conversations.find((c) => c.id === selectedId) ?? conversations[0] ?? null;
@@ -65,7 +94,10 @@ export function MessagingPanel({
         }
       })
       .catch(() => {
-        if (mounted) setMessages([]);
+        if (mounted) {
+          setMessages([]);
+          setError(financeCommT.common.errorGeneric);
+        }
       });
     if (currentUserId) {
       void markConversationRead(activeConversationId, currentUserId).catch(() => {});
@@ -73,7 +105,7 @@ export function MessagingPanel({
     return () => {
       mounted = false;
     };
-  }, [isConfigured, activeConversationId, currentUserId]);
+  }, [isConfigured, activeConversationId, currentUserId, financeCommT.common.errorGeneric]);
 
   // Subscribe to real-time updates and clean up subscription on unmount.
   useEffect(() => {
@@ -130,15 +162,145 @@ export function MessagingPanel({
     }
   };
 
+  // Handles new conversation thread creation via Supabase.
+  const handleCreateConversation = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!institutionId || !currentUserId || !recipientId) {
+      setError(financeCommT.communication.messaging.selectRecipient);
+      return;
+    }
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await createConversation({
+        institution_id: institutionId,
+        subject: newSubject,
+        conversation_type: newType,
+        creator_user_id: currentUserId,
+        recipient_user_id: recipientId,
+        initial_message: initialMessage,
+      });
+      setNewSubject('');
+      setRecipientId('');
+      setInitialMessage('');
+      setShowNewForm(false);
+      setSelectedId(created.id);
+      if (onRefresh) {
+        await onRefresh();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : financeCommT.common.errorGeneric);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {error ? <AlertBanner tone="error">{error}</AlertBanner> : null}
 
+      {isConfigured && institutionId && currentUserId && showNewForm ? (
+        <SurfaceCard className="space-y-4">
+          <h2 className="text-base font-bold text-[var(--color-text)]">
+            {financeCommT.communication.messaging.newConversationTitle}
+          </h2>
+          <form onSubmit={(e) => void handleCreateConversation(e)} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <TextInput
+                id="conv-subject"
+                required
+                label={financeCommT.communication.messaging.subjectLabel}
+                placeholder={financeCommT.communication.messaging.subjectPlaceholder}
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                disabled={creating}
+              />
+              <SelectInput
+                id="conv-type"
+                label={financeCommT.communication.messaging.typeLabel}
+                value={newType}
+                disabled={creating}
+                onChange={(e) => setNewType(e.target.value as ConversationType)}
+                options={(
+                  Object.keys(financeCommT.communication.messaging.types) as ConversationType[]
+                ).map((k) => ({
+                  value: k,
+                  label: financeCommT.communication.messaging.types[k],
+                }))}
+              />
+              <SelectInput
+                id="conv-recipient"
+                required
+                label={financeCommT.communication.messaging.recipientLabel}
+                value={recipientId}
+                disabled={creating}
+                onChange={(e) => setRecipientId(e.target.value)}
+                options={[
+                  { value: '', label: financeCommT.communication.messaging.selectRecipient },
+                  ...recipientOptions,
+                ]}
+              />
+            </div>
+            <TextAreaInput
+              id="conv-initial-message"
+              required
+              rows={3}
+              label={financeCommT.communication.messaging.initialMessageLabel}
+              placeholder={financeCommT.communication.messaging.messagePlaceholder}
+              value={initialMessage}
+              onChange={(e) => setInitialMessage(e.target.value)}
+              disabled={creating}
+            />
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={creating}
+                onClick={() => setShowNewForm(false)}
+              >
+                {financeCommT.common.cancel}
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  creating ||
+                  recipientOptions.length === 0 ||
+                  !recipientId ||
+                  newSubject.trim().length < 2 ||
+                  !initialMessage.trim()
+                }
+              >
+                <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {financeCommT.communication.messaging.startButton}
+              </Button>
+            </div>
+          </form>
+        </SurfaceCard>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
         <SurfaceCard className="space-y-3">
-          <h2 className="text-base font-bold text-[var(--color-text)]">
-            {financeCommT.communication.messaging.conversationsTitle}
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[var(--color-text)]">
+              {financeCommT.communication.messaging.conversationsTitle}
+            </h2>
+            {isConfigured && institutionId && currentUserId ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setError(null);
+                  setShowNewForm((prev) => !prev);
+                }}
+              >
+                <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+                {financeCommT.communication.messaging.newConversationTitle}
+              </Button>
+            ) : null}
+          </div>
           {conversations.length === 0 ? (
             <div className="py-8 text-center space-y-2">
               <MessageSquare className="mx-auto h-7 w-7 text-[var(--color-text-muted)]" aria-hidden="true" />

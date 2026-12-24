@@ -23,9 +23,9 @@ export function SectionHeading({
   const alignment = align === 'center' ? 'text-center mx-auto items-center' : 'items-start';
   const headingSize =
     as === 'h1'
-      ? 'text-[clamp(2rem,3.6vw,3.1rem)] leading-[1.14] tracking-[-0.02em]'
+      ? 'text-[clamp(1.65rem,3.2vw,2.75rem)] leading-[1.15] tracking-[-0.02em]'
       : as === 'h2'
-        ? 'text-[clamp(1.6rem,2.6vw,2.2rem)] leading-[1.2] tracking-[-0.015em]'
+        ? 'text-[clamp(1.45rem,2.4vw,2.15rem)] leading-[1.2] tracking-[-0.015em]'
         : 'text-xl leading-snug';
 
   return (
@@ -35,7 +35,7 @@ export function SectionHeading({
           {label}
         </p>
       ) : null}
-      <HeadingTag className={`font-bold text-[var(--color-text)] ${headingSize}`}>
+      <HeadingTag className={`font-bold text-[var(--color-text)] break-words ${headingSize}`}>
         {title}
       </HeadingTag>
       {subtitle ? (

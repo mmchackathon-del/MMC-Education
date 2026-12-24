@@ -1,21 +1,57 @@
 // Module imports and dependencies.
+import { useEffect, useState } from 'react';
 import { Calendar, ClipboardList, CreditCard, Users } from 'lucide-react';
 import { SurfaceCard } from '../../components';
 import { MetricStatCard } from '../../components/dashboard';
+import { useActiveInstitution } from '../../hooks/useActiveInstitution';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
 import { getWorkspaceTranslations } from '../../locales/workspace';
+import {
+  fetchDashboardRoleHighlights,
+  type DashboardRoleHighlights,
+} from '../../services/dashboard';
 import { QuickActionLinks } from './QuickActionLinks';
 
 /**
- * Parent / Guardian dashboard displaying verified linked children and scoped summaries.
+ * Parent / Guardian dashboard displaying verified linked children and RLS-scoped live summaries.
  */
 export function ParentDashboard() {
-  // Shared hooks for language, auth.
+  // Shared hooks for language, auth, active institution.
   const { language } = useLanguage();
-  const { linkedStudents, status } = useAuth();
+  const { configured, linkedStudents, status } = useAuth();
+  const { activeInstitutionId } = useActiveInstitution();
   const workspaceT = getWorkspaceTranslations(language);
-  const isLive = status === 'authenticated';
+  const isLive = configured && status === 'authenticated';
+
+  const [highlights, setHighlights] = useState<DashboardRoleHighlights | null>(null);
+
+  useEffect(() => {
+    if (!isLive || linkedStudents.length === 0) {
+      setHighlights(null);
+      return;
+    }
+    let active = true;
+    const childIds = linkedStudents.map((l) => l.student_user_id);
+    fetchDashboardRoleHighlights({
+      institutionId: activeInstitutionId,
+      studentUserIds: childIds,
+    })
+      .then((res) => {
+        if (active) setHighlights(res);
+      })
+      .catch(() => {
+        if (active) setHighlights(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isLive, linkedStudents, activeInstitutionId]);
+
+  const attendanceValue =
+    highlights?.attendanceRatePercent !== null && highlights?.attendanceRatePercent !== undefined
+      ? `${highlights.attendanceRatePercent}%`
+      : '—';
 
   return (
     <div className="space-y-6">
@@ -27,20 +63,24 @@ export function ParentDashboard() {
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.attendanceRate}
-          value="—"
-          hint={workspaceT.common.liveRecordsLabel}
+          value={attendanceValue}
+          hint={
+            highlights && highlights.attendanceTotal > 0
+              ? `${highlights.attendanceTotal} ${language === 'ne' ? 'अभिलेख' : 'records'}`
+              : workspaceT.common.liveRecordsLabel
+          }
           icon={Calendar}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.assignmentsDue}
-          value="—"
+          value={highlights ? String(highlights.assignmentsDue.length) : '—'}
           hint={workspaceT.common.liveRecordsLabel}
           icon={ClipboardList}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.outstandingFees}
-          value="NPR 6,000.00"
-          hint={language === 'ne' ? 'डेमो मोड (नमुना)' : 'DEMO MODE (Sample)'}
+          value="—"
+          hint={workspaceT.common.liveRecordsLabel}
           icon={CreditCard}
         />
       </div>
@@ -49,7 +89,7 @@ export function ParentDashboard() {
         title={workspaceT.dashboards.quickActionsTitle}
         items={[
           { label: language === 'ne' ? 'परीक्षा र नतिजा' : 'Exams & Results', to: '/dashboard/exams' },
-          { label: language === 'ne' ? 'आर्थिक तथा शुल्क (डेमो)' : 'Finance & Fees (Demo)', to: '/dashboard/finance' },
+          { label: language === 'ne' ? 'आर्थिक तथा शुल्क' : 'Finance & Fees', to: '/dashboard/finance' },
           { label: language === 'ne' ? 'सञ्चार र सूचना' : 'Communication', to: '/dashboard/communication' },
           { label: language === 'ne' ? 'शैक्षिक व्यवस्थापन' : 'Academics', to: '/dashboard/academics' },
           { label: workspaceT.dashboards.actions.openProfile, to: '/dashboard/profile' },
@@ -90,30 +130,45 @@ export function ParentDashboard() {
             {workspaceT.dashboards.sections.attendanceOverview}
           </h3>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {workspaceT.dashboards.emptyStates.noAttendance}
+            {highlights && highlights.attendanceTotal > 0
+              ? `${attendanceValue} (${highlights.attendanceTotal} ${language === 'ne' ? 'अभिलेख' : 'records'})`
+              : workspaceT.dashboards.emptyStates.noAttendance}
           </p>
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
           <h3 className="text-sm font-bold text-[var(--color-text)]">
             {workspaceT.dashboards.sections.results}
           </h3>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            {workspaceT.dashboards.emptyStates.noResults}
-          </p>
+          {highlights && highlights.publishedResults.length > 0 ? (
+            <ul className="space-y-1 text-xs text-[var(--color-text-secondary)]">
+              {highlights.publishedResults.slice(0, 3).map((res) => (
+                <li key={res.id} className="flex justify-between gap-2">
+                  <span>{res.overall_grade ?? `${res.percentage}%`}</span>
+                  <span className="text-[var(--color-text-muted)]">
+                    {res.gpa !== null ? `GPA ${res.gpa}` : res.result_status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {workspaceT.dashboards.emptyStates.noResults}
+            </p>
+          )}
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[var(--color-text)]">
               {workspaceT.dashboards.sections.feeOverview}
             </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-info)]">
-              {language === 'ne' ? 'डेमो मोड' : 'DEMO MODE'}
+            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-info)]">
+              {language === 'ne' ? 'नमुना विवरण' : 'Preview'}
             </span>
           </div>
           <p className="text-xs text-[var(--color-text-secondary)]">
             {language === 'ne'
-              ? 'डेमो मोड — कुनै वास्तविक आर्थिक कारोबार प्रशोधन हुँदैन।'
-              : 'DEMO MODE — No real financial transactions are processed.'}
+              ? 'अनलाइन शुल्क भुक्तानी हाल जडान गरिएको छैन। शुल्क संरचना हेर्न आर्थिक पृष्ठ खोल्नुहोस्।'
+              : 'Online fee payments are not yet connected. Open Finance & Fees to review sample fee structures.'}
           </p>
         </SurfaceCard>
       </div>

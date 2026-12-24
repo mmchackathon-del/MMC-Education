@@ -179,12 +179,15 @@ export default function ExamsPage() {
         if (active) setSchedules(rows);
       })
       .catch(() => {
-        if (active) setSchedules([]);
+        if (active) {
+          setSchedules([]);
+          setLoadError(examsT.common.errorGeneric);
+        }
       });
     return () => {
       active = false;
     };
-  }, [isConfigured, selectedExam]);
+  }, [isConfigured, selectedExam, examsT.common.errorGeneric]);
 
   return (
     <div className="space-y-6">

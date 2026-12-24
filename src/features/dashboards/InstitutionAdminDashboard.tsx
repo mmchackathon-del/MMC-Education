@@ -13,7 +13,9 @@ import { useLanguage } from '../../hooks/useLanguage';
 import { getWorkspaceTranslations } from '../../locales/workspace';
 import {
   fetchActivityLogsPage,
+  fetchDashboardRoleHighlights,
   fetchInstitutionDashboardStats,
+  type DashboardRoleHighlights,
 } from '../../services/dashboard';
 import type { ActivityLogRecord, AppRole, InstitutionDashboardStats } from '../../types';
 import { getRoleLabel } from '../../utils/rbac';
@@ -29,15 +31,17 @@ export function InstitutionAdminDashboard() {
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
   const workspaceT = getWorkspaceTranslations(language);
 
-  // Component state for stats, activity.
+  // Component state for stats, activity, highlights.
   const [stats, setStats] = useState<InstitutionDashboardStats | null>(null);
   const [activity, setActivity] = useState<ActivityLogRecord[]>([]);
+  const [highlights, setHighlights] = useState<DashboardRoleHighlights | null>(null);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
     if (!configured || status !== 'authenticated' || !activeInstitutionId) {
       setStats(null);
       setActivity([]);
+      setHighlights(null);
       return;
     }
     let active = true;
@@ -46,10 +50,12 @@ export function InstitutionAdminDashboard() {
       fetchActivityLogsPage({ institutionId: activeInstitutionId, page: 1, pageSize: 6 }).catch(
         () => ({ items: [] })
       ),
-    ]).then(([nextStats, nextActivity]) => {
+      fetchDashboardRoleHighlights({ institutionId: activeInstitutionId }).catch(() => null),
+    ]).then(([nextStats, nextActivity, nextHighlights]) => {
       if (!active) return;
       setStats(nextStats);
       setActivity(nextActivity.items);
+      setHighlights(nextHighlights);
     });
     return () => {
       active = false;
@@ -108,7 +114,9 @@ export function InstitutionAdminDashboard() {
             {workspaceT.dashboards.sections.attendanceOverview}
           </h3>
           <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
-            {workspaceT.dashboards.emptyStates.noAttendance}
+            {highlights && highlights.attendanceRatePercent !== null
+              ? `${highlights.attendanceRatePercent}% (${highlights.attendanceTotal} ${language === 'ne' ? 'अभिलेख' : 'records'})`
+              : workspaceT.dashboards.emptyStates.noAttendance}
           </p>
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
@@ -116,23 +124,36 @@ export function InstitutionAdminDashboard() {
             <h3 className="text-sm font-bold text-[var(--color-text)]">
               {workspaceT.dashboards.sections.feeOverview}
             </h3>
-            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-info)]">
-              {language === 'ne' ? 'डेमो मोड' : 'DEMO MODE'}
+            <span className="rounded-[var(--radius-sm)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-info)]">
+              {language === 'ne' ? 'नमुना विवरण' : 'Preview'}
             </span>
           </div>
           <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
             {language === 'ne'
-              ? 'डेमो मोड — कुनै वास्तविक आर्थिक कारोबार प्रशोधन हुँदैन।'
-              : 'DEMO MODE — No real financial transactions are processed.'}
+              ? 'प्रत्यक्ष बिलिङ सक्रिय नभएसम्म शुल्क व्यवस्थापनमा गैर-कारोबारी नमुना अभिलेख प्रयोग हुन्छ।'
+              : 'Fee administration uses non-transactional sample records until live billing is enabled.'}
           </p>
         </SurfaceCard>
         <SurfaceCard className="space-y-2">
           <h3 className="text-sm font-bold text-[var(--color-text)]">
             {workspaceT.dashboards.sections.examOverview}
           </h3>
-          <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
-            {workspaceT.dashboards.emptyStates.noExams}
-          </p>
+          {highlights && highlights.upcomingExams.length > 0 ? (
+            <ul className="space-y-1 text-xs text-[var(--color-text-secondary)]">
+              {highlights.upcomingExams.slice(0, 3).map((exam) => (
+                <li key={exam.id} className="flex justify-between gap-2">
+                  <span className="truncate">{exam.name}</span>
+                  <span className="text-[var(--color-text-muted)] shrink-0">
+                    {exam.start_date ?? exam.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
+              {workspaceT.dashboards.emptyStates.noExams}
+            </p>
+          )}
         </SurfaceCard>
       </div>
 

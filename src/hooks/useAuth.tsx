@@ -18,7 +18,6 @@ import {
 } from '../services/profile';
 import { signOutCurrentUser } from '../services/auth';
 import { supabase } from '../services/supabase';
-import { DEMO_PROFILES } from '../utils/previewMock';
 import type {
   AuthStateStatus,
   InstitutionMembership,
@@ -49,34 +48,52 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
- * Provides deduplicated Supabase authentication state, profile data, and memberships.
+ * Provides deduplicated Supabase authentication state, session restoration, profile sync, and memberships.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Component state for status.
   const [status, setStatus] = useState<AuthStateStatus>(
-    'loading'
+    APP_ENV.supabaseConfigured ? 'loading' : 'unconfigured'
   );
   // Component state for session, profile, memberships, linked students.
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<InstitutionMembership[]>([]);
   const [linkedStudents, setLinkedStudents] = useState<StudentParentLink[]>([]);
-  // Refs for last fetched uid.
+  // Refs for last fetched uid and sequence token preventing out-of-order state overwrites.
   const lastFetchedUid = useRef<string | null>(null);
+  const requestSeq = useRef(0);
+  const profileRef = useRef<UserProfile | null>(null);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  const clearAuthData = useCallback(() => {
+    requestSeq.current += 1;
+    lastFetchedUid.current = null;
+    setProfile(null);
+    setMemberships([]);
+    setLinkedStudents([]);
+  }, []);
 
   // Memoized callback for load user context.
   const loadUserContext = useCallback(
     async (uid: string, force = false): Promise<UserProfile | null> => {
       if (!force && lastFetchedUid.current === uid) {
-        return null;
+        return profileRef.current;
       }
       lastFetchedUid.current = uid;
+      const currentSeq = ++requestSeq.current;
       try {
         const [nextProfile, nextMemberships, nextLinks] = await Promise.all([
           fetchUserProfile(uid),
           fetchOwnMemberships(uid),
           fetchStudentParentLinks(),
         ]);
+        if (currentSeq !== requestSeq.current) {
+          return null;
+        }
         setProfile(nextProfile);
         setMemberships(nextMemberships);
         setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
@@ -88,7 +105,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return nextProfile;
       } catch {
-        setStatus('error');
+        if (currentSeq === requestSeq.current) {
+          lastFetchedUid.current = null;
+          setStatus('error');
+        }
         return null;
       }
     },
@@ -98,29 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Subscribe once to Supabase auth state changes without triggering redundant fetches.
   useEffect(() => {
     if (!supabase) {
-      const previewUid = typeof window !== 'undefined' ? localStorage.getItem('siksha_preview_session_uid') : null;
-      const found = (previewUid ? Object.values(DEMO_PROFILES).find(d => d.profile.id === previewUid) : null) || DEMO_PROFILES['admin@siksha.np'];
-      if (typeof window !== 'undefined' && !previewUid) {
-        localStorage.setItem('siksha_preview_session_uid', found.profile.id);
-      }
-      setSession({
-        access_token: 'mock-token',
-        refresh_token: 'mock-refresh',
-        expires_in: 3600,
-        token_type: 'bearer',
-        user: {
-          id: found.profile.id,
-          email: found.profile.email,
-          aud: 'authenticated',
-          role: 'authenticated',
-          app_metadata: {},
-          user_metadata: { full_name: found.profile.full_name },
-          created_at: found.profile.created_at,
-        } as unknown as User,
-      });
-      setProfile(found.profile);
-      setMemberships([found.membership]);
-      setStatus('authenticated');
+      setStatus('unconfigured');
       return undefined;
     }
 
@@ -131,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (error) {
+        clearAuthData();
+        setSession(null);
         setStatus('error');
         return;
       }
@@ -138,26 +138,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.session?.user) {
         void loadUserContext(data.session.user.id);
       } else {
-        lastFetchedUid.current = null;
-        setProfile(null);
-        setMemberships([]);
-        setLinkedStudents([]);
+        clearAuthData();
         setStatus('unauthenticated');
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) {
         return;
       }
       setSession(nextSession);
       if (nextSession?.user) {
-        void loadUserContext(nextSession.user.id);
+        const shouldForce =
+          event === 'USER_UPDATED' || lastFetchedUid.current !== nextSession.user.id;
+        void loadUserContext(nextSession.user.id, shouldForce);
       } else {
-        lastFetchedUid.current = null;
-        setProfile(null);
-        setMemberships([]);
-        setLinkedStudents([]);
+        clearAuthData();
         setStatus('unauthenticated');
       }
     });
@@ -166,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [loadUserContext]);
+  }, [clearAuthData, loadUserContext]);
 
   // Memoized callback for refresh profile.
   const refreshProfile = useCallback(
@@ -183,13 +179,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Memoized callback for sign out.
   const signOut = useCallback(async () => {
     await signOutCurrentUser();
-    lastFetchedUid.current = null;
+    clearAuthData();
     setSession(null);
-    setProfile(null);
-    setMemberships([]);
-    setLinkedStudents([]);
     setStatus(APP_ENV.supabaseConfigured ? 'unauthenticated' : 'unconfigured');
-  }, []);
+  }, [clearAuthData]);
 
   // Memoize value across renders.
   const value = useMemo<AuthContextValue>(

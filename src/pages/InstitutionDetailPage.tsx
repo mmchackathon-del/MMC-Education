@@ -16,6 +16,7 @@ import { InstitutionForm } from '../features/institutions/InstitutionForm';
 import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { useRouter } from '../hooks/useRouter';
 import { getWorkspaceTranslations } from '../locales/workspace';
 import { fetchActivityLogsPage } from '../services/dashboard';
 import {
@@ -85,14 +86,12 @@ const STAFF_PAGE_SIZE = 10;
 export function InstitutionDetailPage() {
   // Shared hooks for language, auth, active institution.
   const { language } = useLanguage();
+  const { search } = useRouter();
   const { profile: userProfile } = useAuth();
   const { refreshInstitutions } = useActiveInstitution();
   const workspaceT = getWorkspaceTranslations(language);
 
-  const institutionId =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('id') ?? ''
-      : '';
+  const institutionId = new URLSearchParams(search).get('id') ?? '';
 
   const actorRole: AppRole = userProfile?.primary_role ?? 'student';
   const canEditProfile = canManageInstitutionProfile(actorRole);
@@ -194,8 +193,9 @@ export function InstitutionDetailPage() {
       setMembersTotal(res.totalCount);
     } catch {
       setMembers([]);
+      setFeedback({ tone: 'error', text: workspaceT.institutions.actionError });
     }
-  }, [institutionId, membersPage]);
+  }, [institutionId, membersPage, workspaceT.institutions.actionError]);
 
   // Memoized callback for load activity.
   const loadActivity = useCallback(async () => {
@@ -210,8 +210,16 @@ export function InstitutionDetailPage() {
       setActivityTotal(res.totalCount);
     } catch {
       setActivity([]);
+      setFeedback({ tone: 'error', text: workspaceT.institutions.actionError });
     }
-  }, [institutionId, activityPage]);
+  }, [institutionId, activityPage, workspaceT.institutions.actionError]);
+
+  // Reset pagination and transient feedback whenever the selected institution changes.
+  useEffect(() => {
+    setMembersPage(1);
+    setActivityPage(1);
+    setFeedback(null);
+  }, [institutionId]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {

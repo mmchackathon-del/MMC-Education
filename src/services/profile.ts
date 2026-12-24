@@ -9,7 +9,6 @@ import type {
   UserProfile,
 } from '../types';
 import { supabase } from './supabase';
-import { DEMO_PROFILES } from '../utils/previewMock';
 
 /**
  * Static profile columns configuration mapping.
@@ -22,8 +21,7 @@ const PROFILE_COLUMNS =
  */
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
   if (!supabase) {
-    const found = Object.values(DEMO_PROFILES).find(d => d.profile.id === userId);
-    return found ? found.profile : DEMO_PROFILES['admin@siksha.np'].profile;
+    return null;
   }
   const { data, error } = await supabase
     .from('profiles')
@@ -45,13 +43,7 @@ export async function updateOwnProfile(
   payload: ProfileUpdatePayload
 ): Promise<UserProfile> {
   if (!supabase) {
-    const found = Object.values(DEMO_PROFILES).find(d => d.profile.id === userId);
-    const base = found ? found.profile : DEMO_PROFILES['admin@siksha.np'].profile;
-    return {
-      ...base,
-      ...payload,
-      updated_at: new Date().toISOString(),
-    };
+    throw new Error('not_configured');
   }
   const { data, error } = await supabase
     .from('profiles')
@@ -79,8 +71,7 @@ export async function updateOwnProfile(
  */
 export async function fetchOwnMemberships(userId: string): Promise<InstitutionMembership[]> {
   if (!supabase) {
-    const found = Object.values(DEMO_PROFILES).find(d => d.profile.id === userId);
-    return found ? [found.membership] : [DEMO_PROFILES['admin@siksha.np'].membership];
+    return [];
   }
   const { data, error } = await supabase
     .from('institution_memberships')

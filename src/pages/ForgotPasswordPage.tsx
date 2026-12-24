@@ -35,8 +35,12 @@ export function ForgotPasswordPage() {
     const result = await requestPasswordReset(email);
     setSubmitting(false);
 
-    if (!result.ok && result.errorMessage === 'not_configured') {
-      setAuthError(authT.auth.errors.notConfiguredError);
+    if (!result.ok && (result.errorCode === 'not_configured' || result.errorCode === 'rate_limited')) {
+      setAuthError(
+        result.errorCode === 'not_configured'
+          ? authT.auth.errors.notConfiguredError
+          : authT.auth.errors.rateLimited
+      );
       return;
     }
     // Always display neutral success copy to prevent account enumeration.
@@ -71,6 +75,7 @@ export function ForgotPasswordPage() {
             onChange={(e) => {
               setEmail(e.target.value);
               if (error) setError(undefined);
+              if (authError) setAuthError(undefined);
             }}
             error={error}
             required

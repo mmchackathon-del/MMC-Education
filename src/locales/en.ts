@@ -68,7 +68,7 @@ export const en: TranslationDictionary = {
   },
   // Hero localized section.
   hero: {
-    contextLine: '  ',
+    contextLine: 'Nepal Education Platform',
     title: 'A dependable digital foundation for schools and colleges across Nepal',
     subtitle:
       'Built to bring institutional administration, classroom teaching, family communication, and student learning onto one bilingual, accessible platform designed for Nepal’s academic context.',
@@ -89,19 +89,19 @@ export const en: TranslationDictionary = {
         number: '01',
         title: 'Bilingual from day one',
         description:
-          'The website is available in both English & Native Nepali Language.<br>Suitable for citizens of any age.',
+          'Available in both English and native Nepali Unicode so schools, staff, and families can work in the language they prefer.',
       },
       {
         number: '02',
-        title: 'Built for everyday',
+        title: 'Built for everyday use',
         description:
-          'For Educators, Administrator, Guardians & Students.<br>Website inferface legible across devices.',
+          'Designed for educators, administrators, guardians, and students with a clean interface that stays legible across devices.',
       },
       {
         number: '03',
         title: 'Extensible architecture',
         description:
-          'Strict Typescipt, Environment-based configuration keep institutional operations scalable & secure',
+          'Strict TypeScript and environment-based configuration keep institutional operations organized, scalable, and maintainable.',
       },
     ],
   },
@@ -177,32 +177,32 @@ export const en: TranslationDictionary = {
       {
         title: 'English & Nepali Unicode Support',
         description:
-          '    ',
-        detail: '   ',
+          'Full interface dictionaries maintain key parity across English and Devanagari Unicode with proper fallback typography.',
+        detail: 'Instant language toggle persisted locally without reloading active screens.',
       },
       {
         title: 'Accessible Responsive Layout',
         description:
-          '   ',
-        detail: '   ',
+          'Semantic landmarks, keyboard focus outlines, and touch-friendly controls adapt cleanly from phones to wide desktops.',
+        detail: 'Built around 44px minimum touch targets and WCAG-conscious contrast tokens.',
       },
       {
         title: 'Reusable Interface Primitives',
         description:
-          '   ',
-        detail: '  ',
+          'Shared buttons, inputs, tables, modals, and status banners keep workflows consistent across every module.',
+        detail: 'Centralized styling tokens simplify branding adjustments and maintenance.',
       },
       {
         title: 'Environment & Storage Integrity',
         description:
-          '  ',
-        detail: '   ',
+          'Runtime checks validate Supabase configuration safely on the client without exposing private secrets.',
+        detail: 'Role-based access controls and row-level policies protect institutional records.',
       },
       {
         title: 'Lazy-Loaded Routing Shell',
         description:
-          '   ',
-        detail: '   ',
+          'Route-level code splitting keeps initial downloads compact for schools working on modest regional bandwidth.',
+        detail: 'Each dashboard workspace loads only when a user opens that module.',
       },
     ],
   },
@@ -211,7 +211,7 @@ export const en: TranslationDictionary = {
     sectionLabel: 'For Institutions',
     title: 'Designed for the full range of Nepali educational institutions',
     subtitle:
-      '     ',
+      'Adaptable workspace structures serving basic schools, higher secondary colleges, community campuses, and multi-campus networks.',
     pageTitle: 'Institution-Focused Architecture',
     pageLead:
       'Understand how a single cohesive frontend shell serves administrators, educators, students, and families without overwhelming any single role.',
@@ -319,7 +319,7 @@ export const en: TranslationDictionary = {
     sectionLabel: 'Early Consultation',
     title: 'Plan your institution’s rollout path',
     subtitle:
-      'Use this accessible consultation form to validate institutional inquiry details locally or prepare your onboarding checklist.',
+      'Submit your institution details to start onboarding consultation with platform administrators.',
     formTitle: 'Institution Inquiry Form',
     nameLabel: 'Full name',
     namePlaceholder: 'e.g., Sita Sharma',
@@ -338,19 +338,23 @@ export const en: TranslationDictionary = {
     },
     messageLabel: 'How do you plan to use the platform?',
     messagePlaceholder: 'Share your institution level, preferred language, and key goals...',
-    submitButton: 'Validate & Preview Submission',
-    note: 'Client-side inquiry preview. Connect your institution workspace inside the Dashboard.',
+    submitButton: 'Submit Inquiry',
+    submittingButton: 'Submitting...',
+    note: 'Inquiries are stored securely in Supabase PostgreSQL and reviewed by platform administrators.',
     errors: {
       nameRequired: 'Please enter your full name (at least 2 characters).',
       institutionRequired: 'Please enter your school or college name.',
       emailInvalid: 'Please enter a valid email address.',
       phoneInvalid: 'Please enter a valid phone number using digits, spaces, or + / -.',
       messageMin: 'Please enter a brief note (at least 10 characters).',
+      notConfigured:
+        'Database connection is not configured in this environment yet, so inquiries cannot be saved right now.',
+      submitFailed: 'Could not save your inquiry right now. Please check your details and try again.',
     },
-    successTitle: 'Inquiry validated locally',
+    successTitle: 'Inquiry received',
     successBody:
-      'Thank you. Your form inputs passed validation. Sign in through your institution workspace to begin onboarding.',
-    submitAnother: 'Reset inquiry form',
+      'Your institutional inquiry has been saved securely. An administrator will review your request.',
+    submitAnother: 'Submit another inquiry',
   },
   // Footer localized section.
   footer: {
@@ -360,7 +364,7 @@ export const en: TranslationDictionary = {
     ecosystemHeading: 'Workspace',
     preferencesHeading: 'Preferences',
     copyright: '© 2026 Siksha Nepal.',
-    demoNotice: 'Unified Nepal Education Ecosystem · Finance operates in transparent Demo Mode without live payment gateways.',
+    demoNotice: 'Unified Nepal Education Ecosystem · Online fee payments are not yet connected.',
     location: 'Kathmandu Valley, Nepal',
     emailLabel: 'info@sikshanepal.example',
   },

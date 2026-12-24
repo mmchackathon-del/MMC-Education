@@ -39,13 +39,26 @@ test('verifies SQL migrations define is_super_admin and RLS/audit security harde
   assert.equal(m8.includes('audit_profile_privilege_changes'), true);
   assert.equal(m8.includes('trg_audit_exam_lifecycle_activity'), true);
   assert.equal(m8.includes('DROP POLICY IF EXISTS conversations_update'), true);
+
+  const m9 = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/0009_phase09_auth_inquiries_hardening.sql'),
+    'utf8'
+  );
+  assert.equal(m9.includes('CREATE TABLE IF NOT EXISTS public.institution_inquiries'), true);
+  assert.equal(m9.includes('ENABLE ROW LEVEL SECURITY'), true);
+  assert.equal(m9.includes('institution_inquiries_select_super_admin'), true);
+  assert.equal(m9.includes("NEW.raw_user_meta_data ->> 'picture'"), true);
 });
 
 // Verify: verifies deployment SEO, security headers, and zero payment gateway artifacts.
 test('verifies deployment SEO, security headers, and zero payment gateway artifacts', () => {
   const robots = fs.readFileSync(path.join(ROOT, 'public/robots.txt'), 'utf8');
   assert.equal(robots.includes('Disallow: /dashboard'), true);
+  assert.equal(robots.includes('Disallow: /auth/callback'), true);
   assert.equal(robots.includes('Allow: /'), true);
+
+  const envFile = fs.readFileSync(path.join(ROOT, 'src/config/env.ts'), 'utf8');
+  assert.equal(envFile.includes('!import.meta.env?.PROD'), true);
 
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.equal(Array.isArray(vercel.rewrites), true);
@@ -55,3 +68,34 @@ test('verifies deployment SEO, security headers, and zero payment gateway artifa
   assert.equal(appCss.includes('.app-shell-header'), true);
   assert.equal(appCss.includes('linear-gradient'), false);
 });
+
+// Verify: Stage 3 feature wiring and regression guards remain intact.
+test('verifies Stage 3 communication wiring, email resend errors, and reactive query routing', () => {
+  const messaging = fs.readFileSync(
+    path.join(ROOT, 'src/features/communication/MessagingPanel.tsx'),
+    'utf8'
+  );
+  assert.equal(messaging.includes('createConversation('), true);
+  assert.equal(messaging.includes('newConversationTitle'), true);
+
+  const bell = fs.readFileSync(
+    path.join(ROOT, 'src/features/communication/NotificationBell.tsx'),
+    'utf8'
+  );
+  assert.equal(bell.includes('/dashboard/communication?tab=notifications'), true);
+
+  const verifyEmail = fs.readFileSync(path.join(ROOT, 'src/pages/VerifyEmailPage.tsx'), 'utf8');
+  assert.equal(verifyEmail.includes('if (!result.ok)'), true);
+  assert.equal(verifyEmail.includes("result.errorCode !== 'unknown'"), false);
+
+  const router = fs.readFileSync(path.join(ROOT, 'src/hooks/useRouter.tsx'), 'utf8');
+  assert.equal(router.includes('window.location.search'), true);
+  assert.equal(router.includes('search: string;'), true);
+
+  const protectedRoute = fs.readFileSync(
+    path.join(ROOT, 'src/components/ProtectedRoute.tsx'),
+    'utf8'
+  );
+  assert.equal(protectedRoute.includes('${pathname}${search}'), true);
+});
+

@@ -134,3 +134,113 @@ export async function fetchUnifiedAuditTrail(params: {
   ];
 }
 
+/**
+ * Live RLS-scoped summary highlights displayed across role dashboards.
+ */
+export interface DashboardRoleHighlights {
+  attendanceRatePercent: number | null;
+  attendanceTotal: number;
+  upcomingExams: Array<{ id: string; name: string; start_date: string | null; status: string }>;
+  assignmentsDue: Array<{ id: string; title: string; due_at: string | null }>;
+  recentNotices: Array<{ id: string; title: string; priority: string; published_at: string | null }>;
+  publishedResults: Array<{
+    id: string;
+    overall_grade: string | null;
+    percentage: number;
+    gpa: number | null;
+    result_status: string;
+  }>;
+}
+
+/**
+ * Fetches role-scoped operational highlights directly from PostgreSQL tables protected by RLS.
+ * Parents see only linked children; students see only themselves; staff see scoped institution records.
+ */
+export async function fetchDashboardRoleHighlights(params: {
+  institutionId?: string | null;
+  studentUserIds?: readonly string[];
+}): Promise<DashboardRoleHighlights> {
+  const empty: DashboardRoleHighlights = {
+    attendanceRatePercent: null,
+    attendanceTotal: 0,
+    upcomingExams: [],
+    assignmentsDue: [],
+    recentNotices: [],
+    publishedResults: [],
+  };
+  if (!supabase) {
+    return empty;
+  }
+
+  let attQ = supabase
+    .from('attendance_records')
+    .select('status')
+    .limit(500);
+  let examsQ = supabase
+    .from('examinations')
+    .select('id, name, start_date, status')
+    .in('status', ['scheduled', 'marks_entry', 'published'])
+    .order('start_date', { ascending: true, nullsFirst: false })
+    .limit(5);
+  let assignQ = supabase
+    .from('lms_assignments')
+    .select('id, title, due_at')
+    .eq('is_published', true)
+    .order('due_at', { ascending: true, nullsFirst: false })
+    .limit(5);
+  let noticesQ = supabase
+    .from('notices')
+    .select('id, title, priority, published_at')
+    .eq('status', 'published')
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .limit(5);
+  let resultsQ = supabase
+    .from('exam_results')
+    .select('id, overall_grade, percentage, gpa, result_status')
+    .eq('is_published', true)
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .limit(5);
+
+  if (params.institutionId) {
+    attQ = attQ.eq('institution_id', params.institutionId);
+    examsQ = examsQ.eq('institution_id', params.institutionId);
+    assignQ = assignQ.eq('institution_id', params.institutionId);
+    noticesQ = noticesQ.eq('institution_id', params.institutionId);
+    resultsQ = resultsQ.eq('institution_id', params.institutionId);
+  }
+
+  if (params.studentUserIds && params.studentUserIds.length > 0) {
+    attQ = attQ.in('student_user_id', [...params.studentUserIds]);
+    resultsQ = resultsQ.in('student_user_id', [...params.studentUserIds]);
+  }
+
+  const [attRes, examsRes, assignRes, noticesRes, resultsRes] = await Promise.all([
+    attQ,
+    examsQ,
+    assignQ,
+    noticesQ,
+    resultsQ,
+  ]);
+
+  const attRows = attRes.error ? [] : (attRes.data ?? []) as Array<{ status: string }>;
+  const presentCount = attRows.filter((r) => r.status === 'present' || r.status === 'late').length;
+  const attendanceRatePercent =
+    attRows.length > 0 ? Math.round((presentCount / attRows.length) * 1000) / 10 : null;
+
+  return {
+    attendanceRatePercent,
+    attendanceTotal: attRows.length,
+    upcomingExams: examsRes.error
+      ? []
+      : ((examsRes.data ?? []) as DashboardRoleHighlights['upcomingExams']),
+    assignmentsDue: assignRes.error
+      ? []
+      : ((assignRes.data ?? []) as DashboardRoleHighlights['assignmentsDue']),
+    recentNotices: noticesRes.error
+      ? []
+      : ((noticesRes.data ?? []) as DashboardRoleHighlights['recentNotices']),
+    publishedResults: resultsRes.error
+      ? []
+      : ((resultsRes.data ?? []) as DashboardRoleHighlights['publishedResults']),
+  };
+}

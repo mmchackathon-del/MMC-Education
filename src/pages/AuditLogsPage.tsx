@@ -32,6 +32,7 @@ export function AuditLogsPage() {
   // Component state for entries, loading, domain, query.
   const [entries, setEntries] = useState<UnifiedAuditEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [domain, setDomain] = useState<AuditDomain>('all');
   const [query, setQuery] = useState('');
 
@@ -44,6 +45,7 @@ export function AuditLogsPage() {
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const items = await fetchUnifiedAuditTrail({
         institutionId: activeInstitutionId,
@@ -52,10 +54,15 @@ export function AuditLogsPage() {
       setEntries(items);
     } catch {
       setEntries([]);
+      setLoadError(
+        language === 'ne'
+          ? 'अडिट लग लोड गर्न सकिएन। कृपया पुनः प्रयास गर्नुहोस्।'
+          : 'Unable to load audit logs right now. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
-  }, [isLive, activeInstitutionId]);
+  }, [isLive, activeInstitutionId, language]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -93,6 +100,8 @@ export function AuditLogsPage() {
       {!isLive ? (
         <AlertBanner tone="info">{platformT.audit.previewNotice}</AlertBanner>
       ) : null}
+
+      {loadError ? <AlertBanner tone="error">{loadError}</AlertBanner> : null}
 
       <SurfaceCard className="p-0 overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-[var(--color-border)] p-5 lg:flex-row lg:items-center lg:justify-between">

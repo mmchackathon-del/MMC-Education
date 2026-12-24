@@ -15,8 +15,9 @@ import { normalizePath } from '../utils/routing';
  */
 interface RouterContextValue {
   pathname: string;
+  search: string;
   hash: string;
-  navigate: (to: string, options?: { hash?: string }) => void;
+  navigate: (to: string, options?: { hash?: string; replace?: boolean }) => void;
 }
 
 /**
@@ -41,6 +42,16 @@ function readCurrentPath(): string {
     return '/';
   }
   return normalizePath(window.location.pathname);
+}
+
+/**
+ * Reads the initial query string safely for both browser and fallback contexts.
+ */
+function readCurrentSearch(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  return window.location.search;
 }
 
 /**
@@ -77,8 +88,9 @@ function scrollToSection(sectionId: string): void {
  * Provides lightweight History API routing with hash-aware smooth scrolling.
  */
 export function RouterProvider({ children }: { children: ReactNode }) {
-  // Component state for pathname, hash.
+  // Component state for pathname, search, hash.
   const [pathname, setPathname] = useState<string>(readCurrentPath);
+  const [search, setSearch] = useState<string>(readCurrentSearch);
   const [hash, setHash] = useState<string>(readCurrentHash);
 
   // Sync internal route and hash state on browser Back/Forward or hash changes.
@@ -89,8 +101,10 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     // Handles location change event.
     const handleLocationChange = () => {
       const nextPath = normalizePath(window.location.pathname);
+      const nextSearch = window.location.search;
       const nextHash = window.location.hash.replace(/^#/, '');
       setPathname(nextPath);
+      setSearch(nextSearch);
       setHash(nextHash);
       const targetSection = nextHash || OVERVIEW_SECTION_ROUTES[nextPath];
       if (targetSection) {
@@ -108,7 +122,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Memoized callback for navigate.
-  const navigate = useCallback((to: string, options?: { hash?: string }) => {
+  const navigate = useCallback((to: string, options?: { hash?: string; replace?: boolean }) => {
     const hashSplit = to.split('#');
     const withoutHash = hashSplit[0] ?? '/';
     const embeddedHash = hashSplit[1];
@@ -125,9 +139,14 @@ export function RouterProvider({ children }: { children: ReactNode }) {
       const currentPath = normalizePath(window.location.pathname);
       const currentFull = `${currentPath}${window.location.search}${window.location.hash}`;
       if (currentFull !== nextUrl) {
-        window.history.pushState({}, '', nextUrl);
+        if (options?.replace) {
+          window.history.replaceState({}, '', nextUrl);
+        } else {
+          window.history.pushState({}, '', nextUrl);
+        }
       }
       setPathname(normalized);
+      setSearch(querySuffix);
       setHash(activeHash);
 
       const sectionFromPath = OVERVIEW_SECTION_ROUTES[normalized];
@@ -147,8 +166,8 @@ export function RouterProvider({ children }: { children: ReactNode }) {
 
   // Memoize value across renders.
   const value = useMemo<RouterContextValue>(
-    () => ({ pathname, hash, navigate }),
-    [pathname, hash, navigate]
+    () => ({ pathname, search, hash, navigate }),
+    [pathname, search, hash, navigate]
   );
 
   return (

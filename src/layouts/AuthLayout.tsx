@@ -14,7 +14,7 @@ import { getAuthTranslations } from '../locales/auth';
  */
 interface AuthLayoutProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   children: ReactNode;
 }
 
@@ -63,9 +63,11 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--color-text)]">
               {title}
             </h1>
-            <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-              {subtitle}
-            </p>
+            {subtitle ? (
+              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
+                {subtitle}
+              </p>
+            ) : null}
           </div>
 
           {!configured ? (

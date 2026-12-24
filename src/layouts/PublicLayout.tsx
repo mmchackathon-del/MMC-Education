@@ -56,6 +56,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
   const headerRef = useRef<HTMLElement | null>(null);
   const timelineNavRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
   // Listen for viewport width crossing the 1440px floating timeline threshold.
   useEffect(() => {
@@ -245,6 +246,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -317,20 +319,21 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             </AppLink>
             <AppLink
               to="/dashboard"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] active:scale-[0.99] transition-colors whitespace-nowrap shrink-0"
             >
               {t.nav.dashboard}
             </AppLink>
           </div>
 
-          <div className="flex md:hidden items-center gap-2 shrink-0">
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
               aria-label={mobileMenuOpen ? t.a11y.closeMenu : t.a11y.openMenu}
-              className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer"
+              className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors"
             >
               {mobileMenuOpen ? (
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -344,7 +347,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
         {mobileMenuOpen ? (
           <div
             id="mobile-nav-drawer"
-            className="md:hidden absolute inset-x-0 top-[var(--header-height)] z-50 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 pb-5 pt-3 shadow-[var(--shadow-md)]"
+            className="lg:hidden absolute inset-x-0 top-[var(--header-height)] z-50 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 sm:px-6 pb-5 pt-3 shadow-[var(--shadow-md)] max-h-[calc(100vh-var(--header-height))] overflow-y-auto"
           >
             <nav
               aria-label={t.a11y.mobileNavigation}
@@ -377,7 +380,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
               })}
             </nav>
 
-            <div className="mt-4 flex flex-col gap-3 border-t border-[var(--color-border)] pt-4">
+            <div className="mt-4 flex flex-col gap-3 border-t border-[var(--color-border)] pt-4 md:hidden">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-[var(--color-text-secondary)]">
                   {t.settings.languageLabel}
@@ -410,10 +413,10 @@ export function PublicLayout({ children }: PublicLayoutProps) {
           aria-label={t.a11y.mainNavigation}
           aria-hidden={!isTimelineVisible}
           className={[
-            'fixed left-[calc(75%+300px)] top-[calc(50%+var(--header-height)/2)] z-30 hidden h-[60vh] min-h-[340px] max-h-[720px] -translate-y-1/2 flex-col justify-between bg-transparent transition-[opacity,transform,visibility] duration-200 ease-out min-[1440px]:flex',
+            'fixed right-6 min-[1560px]:left-[calc(75%+300px)] min-[1560px]:right-auto top-[calc(50%+var(--header-height)/2)] z-30 hidden h-[60vh] min-h-[340px] max-h-[720px] -translate-y-1/2 flex-col justify-between bg-transparent transition-[opacity,transform,visibility] duration-200 ease-out min-[1440px]:flex',
             isTimelineVisible
-              ? 'opacity-100 visible -translate-x-1/2 pointer-events-auto'
-              : 'opacity-0 invisible -translate-x-[40%] pointer-events-none',
+              ? 'opacity-100 visible min-[1560px]:-translate-x-1/2 pointer-events-auto'
+              : 'opacity-0 invisible min-[1560px]:-translate-x-[40%] pointer-events-none',
           ].join(' ')}
         >
           {/* Thin vertical connecting line with progressive navy fill */}

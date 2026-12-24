@@ -36,6 +36,10 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
  */
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 /**
+ * Lazy-loaded route component for OAuth callback completion.
+ */
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'));
+/**
  * Lazy-loaded route component for dashboard overview page.
  */
 const DashboardOverviewPage = lazy(() => import('./pages/DashboardOverviewPage'));
@@ -105,6 +109,7 @@ const AUTH_PATHS = new Set([
   '/forgot-password',
   '/reset-password',
   '/verify-email',
+  '/auth/callback',
 ]);
 
 /**
@@ -178,6 +183,8 @@ function AppRoutes() {
         return <ResetPasswordPage />;
       case '/verify-email':
         return <VerifyEmailPage />;
+      case '/auth/callback':
+        return <AuthCallbackPage />;
       case '/dashboard':
         return <DashboardOverviewPage />;
       case '/dashboard/institutions':

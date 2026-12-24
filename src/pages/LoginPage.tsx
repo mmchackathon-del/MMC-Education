@@ -1,5 +1,5 @@
 // Module imports and dependencies.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertBanner,
   AppLink,
@@ -7,36 +7,48 @@ import {
   PasswordInput,
   TextInput,
 } from '../components';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { useRouter } from '../hooks/useRouter';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { getAuthTranslations } from '../locales/auth';
-import { signInWithEmail } from '../services/auth';
-import { supabase } from '../services/supabase';
-import { DEMO_PROFILES } from '../utils/previewMock';
+import { signInWithEmail, signInWithGoogle } from '../services/auth';
+import { resolveAuthErrorMessage } from '../utils/authErrors';
 import { isValidEmail } from '../utils/authValidation';
 import { getRoleRedirectPath, sanitizeRedirectPath } from '../utils/rbac';
 
 /**
- * Email and password login screen connected to Supabase Auth with safe redirect handling.
+ * Email/password and Google OAuth login screen connected to Supabase Auth with safe redirect handling.
  */
 export function LoginPage() {
   // Shared hooks for language, router, auth.
   const { language } = useLanguage();
-  const { navigate } = useRouter();
-  const { profile, refreshProfile } = useAuth();
+  const { navigate, search } = useRouter();
+  const { status, profile, refreshProfile } = useAuth();
   const authT = getAuthTranslations(language);
 
-  // Component state for email, password, email error, password error, auth error, and 1 more.
+  // Component state for email, password, errors, submission states.
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState<string | undefined>();
   const [passwordError, setPasswordError] = useState<string | undefined>();
   const [authError, setAuthError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
-  // Handles submit event asynchronously.
+  const getRequestedNextPath = () => new URLSearchParams(search).get('next');
+
+  // Redirect already-authenticated sessions straight to their authorized workspace.
+  useEffect(() => {
+    if (status === 'authenticated' && profile) {
+      const fallback = getRoleRedirectPath(profile.primary_role);
+      const target = sanitizeRedirectPath(new URLSearchParams(search).get('next'), fallback);
+      navigate(target, { replace: true });
+    }
+  }, [status, profile, search, navigate]);
+
+  // Handles email/password submit asynchronously.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError(undefined);
@@ -53,69 +65,96 @@ export function LoginPage() {
     setSubmitting(false);
 
     if (!result.ok) {
-      setAuthError(
-        result.errorMessage === 'not_configured'
-          ? authT.auth.errors.notConfiguredError
-          : authT.auth.errors.genericAuthError
-      );
+      setAuthError(resolveAuthErrorMessage(result.errorCode, authT));
       return;
     }
 
     const refreshed = await refreshProfile(result.userId);
-    const params =
-      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const role = refreshed?.primary_role ?? profile?.primary_role ?? 'student';
     const fallback = getRoleRedirectPath(role);
-    const target = sanitizeRedirectPath(params?.get('next'), fallback);
-    navigate(target);
+    const target = sanitizeRedirectPath(getRequestedNextPath(), fallback);
+    navigate(target, { replace: true });
   };
+
+  // Handles Google OAuth sign-in via Supabase PKCE redirect.
+  const handleGoogleSignIn = async () => {
+    setAuthError(undefined);
+    setGoogleLoading(true);
+    const result = await signInWithGoogle(getRequestedNextPath());
+    if (!result.ok) {
+      setGoogleLoading(false);
+      setAuthError(resolveAuthErrorMessage(result.errorCode, authT));
+    }
+  };
+
+  const busy = submitting || googleLoading;
 
   return (
     <AuthLayout title={authT.auth.loginTitle} subtitle={authT.auth.loginSubtitle}>
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="space-y-4">
         {authError ? <AlertBanner tone="error">{authError}</AlertBanner> : null}
 
-        <TextInput
-          id="login-email"
-          type="email"
-          autoComplete="email"
-          label={authT.auth.emailLabel}
-          placeholder={authT.auth.emailPlaceholder}
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (emailError) setEmailError(undefined);
-          }}
-          error={emailError}
-          required
+        <GoogleAuthButton
+          label={authT.auth.googleContinue}
+          loadingLabel={authT.auth.googleConnecting}
+          loading={googleLoading}
+          disabled={submitting}
+          onClick={() => void handleGoogleSignIn()}
         />
 
-        <PasswordInput
-          id="login-password"
-          autoComplete="current-password"
-          label={authT.auth.passwordLabel}
-          placeholder={authT.auth.passwordPlaceholder}
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            if (passwordError) setPasswordError(undefined);
-          }}
-          error={passwordError}
-          required
-        />
-
-        <div className="flex justify-end">
-          <AppLink
-            to="/forgot-password"
-            className="text-xs font-medium text-[var(--color-primary)] hover:underline"
-          >
-            {authT.auth.forgotPasswordLink}
-          </AppLink>
+        <div className="relative flex items-center py-1" aria-hidden="true">
+          <div className="flex-1 border-t border-[var(--color-border)]" />
+          <span className="px-3 text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+            {authT.auth.orDivider}
+          </span>
+          <div className="flex-1 border-t border-[var(--color-border)]" />
         </div>
 
-        <Button type="submit" fullWidth disabled={submitting}>
-          {submitting ? authT.auth.loggingIn : authT.auth.loginButton}
-        </Button>
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <TextInput
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            label={authT.auth.emailLabel}
+            placeholder={authT.auth.emailPlaceholder}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(undefined);
+            }}
+            error={emailError}
+            disabled={busy}
+            required
+          />
+
+          <PasswordInput
+            id="login-password"
+            autoComplete="current-password"
+            label={authT.auth.passwordLabel}
+            placeholder={authT.auth.passwordPlaceholder}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (passwordError) setPasswordError(undefined);
+            }}
+            error={passwordError}
+            disabled={busy}
+            required
+          />
+
+          <div className="flex justify-end -my-1">
+            <AppLink
+              to="/forgot-password"
+              className="inline-flex min-h-[44px] items-center text-xs font-medium text-[var(--color-primary)] hover:underline"
+            >
+              {authT.auth.forgotPasswordLink}
+            </AppLink>
+          </div>
+
+          <Button type="submit" fullWidth disabled={busy}>
+            {submitting ? authT.auth.loggingIn : authT.auth.loginButton}
+          </Button>
+        </form>
 
         <p className="border-t border-[var(--color-border)] pt-4 text-center text-sm text-[var(--color-text-secondary)]">
           {authT.auth.noAccountPrompt}{' '}
@@ -126,31 +165,7 @@ export function LoginPage() {
             {authT.nav.register}
           </AppLink>
         </p>
-
-        {!supabase && (
-          <div className="border-t border-[var(--color-border)] pt-4">
-            <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider text-center">
-              Quick Preview Role Login (Demo Mode)
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {Object.values(DEMO_PROFILES).map((item) => (
-                <button
-                  key={item.profile.id}
-                  type="button"
-                  onClick={() => {
-                    setEmail(item.profile.email);
-                    setPassword('password123');
-                  }}
-                  className="rounded-lg border border-[var(--color-border)] p-2 text-left text-xs hover:bg-[var(--color-surface-hover)] transition-colors"
-                >
-                  <div className="font-semibold text-[var(--color-text)] truncate">{item.profile.full_name}</div>
-                  <div className="text-[var(--color-text-secondary)] capitalize">{item.profile.primary_role.replace('_', ' ')}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </form>
+      </div>
     </AuthLayout>
   );
 }

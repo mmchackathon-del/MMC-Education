@@ -11,13 +11,20 @@ import { useActiveInstitution } from '../hooks/useActiveInstitution';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { useNotifications } from '../hooks/useNotifications';
+import { useRouter } from '../hooks/useRouter';
 import { getFinanceCommTranslations } from '../locales/financeComm';
 import {
   fetchAcademicClassesDetailed,
   type AcademicClassDetailRecord,
 } from '../services/academics';
 import { fetchConversations, fetchNotices } from '../services/communication';
-import type { AppRole, ConversationRecord, NoticeRecord } from '../types';
+import { fetchInstitutionMembersPage } from '../services/institution';
+import type {
+  AppRole,
+  ConversationRecord,
+  InstitutionMemberRow,
+  NoticeRecord,
+} from '../types';
 import { canPublishNotices } from '../utils/rbac';
 
 /**
@@ -39,6 +46,7 @@ export default function CommunicationPage() {
   const financeCommT = getFinanceCommTranslations(language);
   // Shared hooks for auth, active institution, notifications.
   const { status, profile, user } = useAuth();
+  const { search } = useRouter();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
   const notifications = useNotifications();
 
@@ -47,33 +55,54 @@ export default function CommunicationPage() {
   const role: AppRole = profile?.primary_role ?? 'student';
   const allowPublish = isPreview || canPublishNotices(role);
 
-  // Component state for active tab, notices, conversations, classes, loading, and 1 more.
-  const [activeTab, setActiveTab] = useState<CommTab>('notices');
+  // Component state for active tab, notices, conversations, classes, members, loading, error.
+  const [activeTab, setActiveTab] = useState<CommTab>(() => {
+    const requested = new URLSearchParams(search).get('tab');
+    return requested === 'messaging' || requested === 'notifications' || requested === 'notices'
+      ? requested
+      : 'notices';
+  });
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [classes, setClasses] = useState<AcademicClassDetailRecord[]>([]);
+  const [members, setMembers] = useState<InstitutionMemberRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Memoized callback for load workspace.
+  // Keep active tab synced when navigating via query links (e.g., header notification bell).
+  useEffect(() => {
+    const requested = new URLSearchParams(search).get('tab');
+    if (requested === 'messaging' || requested === 'notifications' || requested === 'notices') {
+      setActiveTab(requested);
+    }
+  }, [search]);
+
+  // Memoized callback for load workspace without masking core fetch errors.
   const loadWorkspace = useCallback(async () => {
     if (!isConfigured || !activeInstitutionId) {
       setNotices([]);
       setConversations([]);
       setClasses([]);
+      setMembers([]);
       return;
     }
     setLoading(true);
     setLoadError(null);
     try {
-      const [noticeRows, convRows, classRows] = await Promise.all([
-        fetchNotices(activeInstitutionId).catch(() => []),
-        fetchConversations(activeInstitutionId).catch(() => []),
-        fetchAcademicClassesDetailed(activeInstitutionId).catch(() => []),
+      const [noticeRows, convRows, classRows, memberPage] = await Promise.all([
+        fetchNotices(activeInstitutionId),
+        fetchConversations(activeInstitutionId),
+        fetchAcademicClassesDetailed(activeInstitutionId),
+        fetchInstitutionMembersPage({
+          institutionId: activeInstitutionId,
+          page: 1,
+          pageSize: 200,
+        }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 200 })),
       ]);
       setNotices(noticeRows);
       setConversations(convRows);
       setClasses(classRows);
+      setMembers(memberPage.items);
     } catch {
       setLoadError(financeCommT.common.errorGeneric);
     } finally {
@@ -183,6 +212,8 @@ export default function CommunicationPage() {
             currentUserId={user?.id ?? null}
             isConfigured={isConfigured}
             conversations={conversations}
+            members={members}
+            onRefresh={loadWorkspace}
           />
         ) : null}
 

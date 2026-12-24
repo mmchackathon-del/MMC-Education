@@ -30,6 +30,14 @@ export interface AuthTranslations {
     loginSubtitle: string;
     loginButton: string;
     loggingIn: string;
+    orDivider: string;
+    googleContinue: string;
+    googleConnecting: string;
+    callbackTitle: string;
+    callbackSubtitle: string;
+    callbackProcessing: string;
+    callbackErrorTitle: string;
+    retryLogin: string;
     noAccountPrompt: string;
     forgotPasswordLink: string;
     registerTitle: string;
@@ -72,6 +80,13 @@ export interface AuthTranslations {
       nameRequired: string;
       genericAuthError: string;
       notConfiguredError: string;
+      invalidCredentials: string;
+      emailNotConfirmed: string;
+      alreadyRegistered: string;
+      rateLimited: string;
+      oauthDenied: string;
+      oauthProviderDisabled: string;
+      sessionMissing: string;
     };
   };
   // Guards localized section.
@@ -79,6 +94,9 @@ export interface AuthTranslations {
     loadingSession: string;
     unauthorizedTitle: string;
     unauthorizedBody: string;
+    profileMissingTitle: string;
+    profileMissingBody: string;
+    retryButton: string;
     disabledTitle: string;
     disabledBody: string;
     suspendedBody: string;
@@ -243,6 +261,14 @@ const authEn: AuthTranslations = {
     loginSubtitle: 'Access your institution profile, workspace, and role-permitted tools.',
     loginButton: 'Sign In',
     loggingIn: 'Signing in...',
+    orDivider: 'or',
+    googleContinue: 'Continue with Google',
+    googleConnecting: 'Connecting to Google...',
+    callbackTitle: 'Completing sign in',
+    callbackSubtitle: 'Verifying your account session securely.',
+    callbackProcessing: 'Please wait while we restore your account and permissions...',
+    callbackErrorTitle: 'Sign in could not be completed',
+    retryLogin: 'Return to Sign In',
     noAccountPrompt: 'Need an account?',
     forgotPasswordLink: 'Forgot password?',
     registerTitle: 'Create an account',
@@ -290,6 +316,14 @@ const authEn: AuthTranslations = {
       nameRequired: 'Please enter your full name (at least 2 characters).',
       genericAuthError: 'Authentication could not be completed. Check your credentials and try again.',
       notConfiguredError: 'Supabase is not configured in this environment yet.',
+      invalidCredentials: 'Incorrect email address or password.',
+      emailNotConfirmed: 'Please verify your email address before signing in.',
+      alreadyRegistered: 'An account with this email address already exists.',
+      rateLimited: 'Too many attempts. Please wait a moment and try again.',
+      oauthDenied: 'Google sign-in was canceled or denied.',
+      oauthProviderDisabled:
+        'Google sign-in is not enabled yet in the Supabase Authentication provider settings.',
+      sessionMissing: 'No active sign-in session was returned. Please try signing in again.',
     },
   },
   // Guards localized section.
@@ -297,6 +331,10 @@ const authEn: AuthTranslations = {
     loadingSession: 'Checking authentication session...',
     unauthorizedTitle: 'Access restricted',
     unauthorizedBody: 'Your current account role does not have permission to view this page.',
+    profileMissingTitle: 'Account profile unavailable',
+    profileMissingBody:
+      'Your sign-in session is active, but your profile record could not be loaded yet. Retry or contact your administrator if this persists.',
+    retryButton: 'Retry',
     disabledTitle: 'Account unavailable',
     disabledBody: 'This account has been disabled by an administrator. Contact your institution for assistance.',
     suspendedBody: 'This account is currently suspended. Contact your institution administrator to restore access.',
@@ -464,6 +502,14 @@ const authNe: AuthTranslations = {
     loginSubtitle: 'आफ्नो संस्थागत प्रोफाइल, कार्यक्षेत्र र अनुमति प्राप्त उपकरणहरूमा पहुँच पाउनुहोस्।',
     loginButton: 'साइन इन गर्नुहोस्',
     loggingIn: 'साइन इन हुँदैछ...',
+    orDivider: 'वा',
+    googleContinue: 'गुगलमार्फत जारी राख्नुहोस्',
+    googleConnecting: 'गुगलसँग जोडिँदैछ...',
+    callbackTitle: 'साइन इन पूरा हुँदैछ',
+    callbackSubtitle: 'तपाईंको खाता सत्र सुरक्षित रूपमा प्रमाणीकरण गरिँदैछ।',
+    callbackProcessing: 'कृपया प्रतीक्षा गर्नुहोस्, तपाईंको खाता र अनुमति लोड हुँदैछ...',
+    callbackErrorTitle: 'साइन इन पूरा हुन सकेन',
+    retryLogin: 'साइन इनमा फर्कनुहोस्',
     noAccountPrompt: 'खाता छैन?',
     forgotPasswordLink: 'पासवर्ड बिर्सनुभयो?',
     registerTitle: 'नयाँ खाता दर्ता गर्नुहोस्',
@@ -511,6 +557,13 @@ const authNe: AuthTranslations = {
       nameRequired: 'कृपया कम्तीमा २ अक्षरको पूरा नाम लेख्नुहोस्।',
       genericAuthError: 'प्रमाणीकरण पूरा हुन सकेन। विवरण जाँचेर फेरि प्रयास गर्नुहोस्।',
       notConfiguredError: 'यस वातावरणमा सुपाबेस कन्फिगर गरिएको छैन।',
+      invalidCredentials: 'इमेल ठेगाना वा पासवर्ड मिलेन।',
+      emailNotConfirmed: 'साइन इन गर्नुअघि कृपया आफ्नो इमेल प्रमाणित गर्नुहोस्।',
+      alreadyRegistered: 'यो इमेल ठेगानामा पहिले नै खाता दर्ता छ।',
+      rateLimited: 'धेरै पटक प्रयास गरियो। कृपया केही समयपछि फेरि प्रयास गर्नुहोस्।',
+      oauthDenied: 'गुगल साइन इन रद्द वा अस्वीकार गरियो।',
+      oauthProviderDisabled: 'सुपाबेस प्रमाणीकरण सेटिङ्समा गुगल साइन इन सक्रिय गरिएको छैन।',
+      sessionMissing: 'सक्रिय साइन इन सत्र भेटिएन। कृपया फेरि साइन इन प्रयास गर्नुहोस्।',
     },
   },
   // Guards localized section.
@@ -518,6 +571,10 @@ const authNe: AuthTranslations = {
     loadingSession: 'प्रमाणीकरण सत्र जाँच गरिँदैछ...',
     unauthorizedTitle: 'पहुँच निषेधित',
     unauthorizedBody: 'तपाईंको हालको भूमिकालाई यो पृष्ठ हेर्ने अनुमति छैन।',
+    profileMissingTitle: 'खाता प्रोफाइल उपलब्ध भएन',
+    profileMissingBody:
+      'तपाईंको सत्र सक्रिय छ, तर प्रोफाइल अभिलेख लोड हुन सकेन। कृपया पुनः प्रयास गर्नुहोस् वा प्रशासकसँग सम्पर्क गर्नुहोस्।',
+    retryButton: 'पुनः प्रयास गर्नुहोस्',
     disabledTitle: 'खाता उपलब्ध छैन',
     disabledBody: 'यो खाता प्रशासकद्वारा निष्क्रिय पारिएको छ। सहायताका लागि संस्थामा सम्पर्क गर्नुहोस्।',
     suspendedBody: 'यो खाता हाल निलम्बित छ। पहुँच पुनः सुचारु गर्न संस्था प्रशासकसँग सम्पर्क गर्नुहोस्।',

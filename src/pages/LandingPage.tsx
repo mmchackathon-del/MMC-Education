@@ -63,10 +63,10 @@ export function LandingPage({ initialSectionId }: LandingPageProps) {
                 {t.hero.subtitle}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
                 <AppLink
                   to="/dashboard"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-primary)] px-6 py-3 text-sm sm:text-base font-semibold text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-primary)] px-6 py-3 text-sm sm:text-base font-semibold text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] active:scale-[0.99] transition-colors whitespace-nowrap"
                 >
                   <span>{t.hero.primaryCta}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -74,7 +74,7 @@ export function LandingPage({ initialSectionId }: LandingPageProps) {
                 <AppLink
                   to="/"
                   hash="services"
-                  className="inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-6 py-3 text-sm sm:text-base font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] transition-colors whitespace-nowrap"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-6 py-3 text-sm sm:text-base font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] active:bg-[var(--color-surface-hover)] transition-colors whitespace-nowrap"
                 >
                   {t.hero.secondaryCta}
                 </AppLink>

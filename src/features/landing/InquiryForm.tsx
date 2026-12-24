@@ -9,6 +9,7 @@ import {
   TextInput,
 } from '../../components';
 import { useLanguage } from '../../hooks/useLanguage';
+import { submitInstitutionInquiry } from '../../services/inquiries';
 import type { InquiryFormErrors, InquiryFormValues } from '../../types';
 import { isInquiryValid, validateInquiryForm } from '../../utils/validation';
 
@@ -25,14 +26,16 @@ const INITIAL_VALUES: InquiryFormValues = {
 };
 
 /**
- * Validated client-side inquiry preview form demonstrating accessible error and confirmation states.
+ * Public institution inquiry form persisting validated requests directly to Supabase PostgreSQL under RLS.
  */
 export function InquiryForm() {
   // Shared hooks for language.
   const { t } = useLanguage();
-  // Component state for values, errors, submitted.
+  // Component state for values, errors, submitting, submit error, submitted.
   const [values, setValues] = useState<InquiryFormValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<InquiryFormErrors>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   const handleChange = <K extends keyof InquiryFormValues>(
@@ -43,22 +46,42 @@ export function InquiryForm() {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+    if (submitError) {
+      setSubmitError(null);
+    }
   };
 
-  // Handles submit event.
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  // Handles async submit persisting to Supabase without faking success.
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSubmitError(null);
     const validationErrors = validateInquiryForm(values);
     setErrors(validationErrors);
-    if (isInquiryValid(validationErrors)) {
-      setSubmitted(true);
+    if (!isInquiryValid(validationErrors)) {
+      return;
     }
+
+    setSubmitting(true);
+    const result = await submitInstitutionInquiry(values);
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setSubmitError(
+        result.errorCode === 'not_configured'
+          ? t.cta.errors.notConfigured
+          : t.cta.errors.submitFailed
+      );
+      return;
+    }
+
+    setSubmitted(true);
   };
 
   // Handles reset event.
   const handleReset = () => {
     setValues(INITIAL_VALUES);
     setErrors({});
+    setSubmitError(null);
     setSubmitted(false);
   };
 
@@ -97,6 +120,8 @@ export function InquiryForm() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {submitError ? <AlertBanner tone="error">{submitError}</AlertBanner> : null}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TextInput
               id="inquiry-name"
@@ -105,6 +130,7 @@ export function InquiryForm() {
               value={values.name}
               onChange={(e) => handleChange('name', e.target.value)}
               error={getErrorMessage('name')}
+              disabled={submitting}
               required
             />
             <TextInput
@@ -114,6 +140,7 @@ export function InquiryForm() {
               value={values.institution}
               onChange={(e) => handleChange('institution', e.target.value)}
               error={getErrorMessage('institution')}
+              disabled={submitting}
               required
             />
           </div>
@@ -127,6 +154,7 @@ export function InquiryForm() {
               value={values.email}
               onChange={(e) => handleChange('email', e.target.value)}
               error={getErrorMessage('email')}
+              disabled={submitting}
               required
             />
             <TextInput
@@ -137,6 +165,7 @@ export function InquiryForm() {
               value={values.phone}
               onChange={(e) => handleChange('phone', e.target.value)}
               error={getErrorMessage('phone')}
+              disabled={submitting}
             />
           </div>
 
@@ -144,6 +173,7 @@ export function InquiryForm() {
             id="inquiry-role"
             label={t.cta.roleLabel}
             value={values.role}
+            disabled={submitting}
             onChange={(e) =>
               handleChange('role', e.target.value as InquiryFormValues['role'])
             }
@@ -162,13 +192,14 @@ export function InquiryForm() {
             value={values.message}
             onChange={(e) => handleChange('message', e.target.value)}
             error={getErrorMessage('message')}
+            disabled={submitting}
             rows={4}
             required
           />
 
           <div className="pt-2 space-y-3">
-            <Button type="submit" fullWidth>
-              {t.cta.submitButton}
+            <Button type="submit" fullWidth disabled={submitting}>
+              {submitting ? t.cta.submittingButton : t.cta.submitButton}
             </Button>
             <p className="text-xs text-[var(--color-text-muted)] text-center">
               {t.cta.note}

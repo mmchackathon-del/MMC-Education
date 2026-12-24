@@ -20,7 +20,7 @@ export async function executePlatformSearch(params: {
 }): Promise<GlobalSearchResponse> {
   const allowedCategories = getAllowedSearchCategories(params.role);
 
-  if (!supabase || !params.institutionId) {
+  if (!supabase) {
     return {
       results: filterPreviewSearchResults({
         query: params.query,
@@ -29,6 +29,14 @@ export async function executePlatformSearch(params: {
       }),
       allowedCategories,
       source: 'preview',
+    };
+  }
+
+  if (!params.institutionId) {
+    return {
+      results: [],
+      allowedCategories,
+      source: 'supabase',
     };
   }
 

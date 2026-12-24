@@ -1,11 +1,13 @@
 // Module imports and dependencies.
 import { useState, type FormEvent } from 'react';
+import { Check, X } from 'lucide-react';
 import { AlertBanner, AppLink, Button, PasswordInput } from '../components';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { getAuthTranslations } from '../locales/auth';
 import { updateCurrentPassword } from '../services/auth';
+import { resolveAuthErrorMessage } from '../utils/authErrors';
 import { evaluatePasswordStrength } from '../utils/authValidation';
 
 /**
@@ -24,10 +26,17 @@ export function ResetPasswordPage() {
   const [updated, setUpdated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const strength = evaluatePasswordStrength(password);
+  const rules = [
+    { met: strength.minLength, label: authT.auth.ruleMinLength },
+    { met: strength.hasUpper, label: authT.auth.ruleUpper },
+    { met: strength.hasLower, label: authT.auth.ruleLower },
+    { met: strength.hasNumber, label: authT.auth.ruleNumber },
+  ];
+
   // Handles submit event asynchronously.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const strength = evaluatePasswordStrength(password);
     const nextErrors: typeof errors = {};
     if (!strength.isValid) nextErrors.password = authT.auth.errors.passwordWeak;
     if (password !== confirm) nextErrors.confirm = authT.auth.errors.passwordMismatch;
@@ -40,10 +49,7 @@ export function ResetPasswordPage() {
 
     if (!result.ok) {
       setErrors({
-        auth:
-          result.errorMessage === 'not_configured'
-            ? authT.auth.errors.notConfiguredError
-            : authT.auth.errors.genericAuthError,
+        auth: resolveAuthErrorMessage(result.errorCode, authT),
       });
       return;
     }
@@ -91,6 +97,28 @@ export function ResetPasswordPage() {
             error={errors.password}
             required
           />
+
+          <ul
+            aria-label={authT.auth.passwordRulesTitle}
+            className="grid grid-cols-1 gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 text-xs sm:grid-cols-2"
+          >
+            {rules.map((rule) => (
+              <li
+                key={rule.label}
+                className={[
+                  'flex items-center gap-1.5',
+                  rule.met ? 'text-[var(--color-success)]' : 'text-[var(--color-text-muted)]',
+                ].join(' ')}
+              >
+                {rule.met ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{rule.label}</span>
+              </li>
+            ))}
+          </ul>
 
           <PasswordInput
             id="reset-confirm"

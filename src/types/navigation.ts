@@ -11,6 +11,7 @@ export type AppRoutePath =
   | '/forgot-password'
   | '/reset-password'
   | '/verify-email'
+  | '/auth/callback'
   | '/dashboard'
   | '/dashboard/institutions'
   | '/dashboard/institutions/detail'

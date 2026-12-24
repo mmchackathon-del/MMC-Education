@@ -83,6 +83,12 @@ const ROUTE_TITLES: Record<string, { en: string; ne: string; descEn: string; des
     descEn: 'Confirm your email address.',
     descNe: 'आफ्नो इमेल ठेगाना प्रमाणित गर्नुहोस्।',
   },
+  '/auth/callback': {
+    en: 'Signing In | Siksha Nepal',
+    ne: 'साइन इन हुँदैछ | शिक्षा नेपाल',
+    descEn: 'Completing authentication with your account provider.',
+    descNe: 'प्रमाणीकरण प्रक्रिया पूरा हुँदैछ।',
+  },
   '/dashboard': {
     en: 'Dashboard | Siksha Nepal',
     ne: 'ड्यासबोर्ड | शिक्षा नेपाल',
@@ -120,10 +126,10 @@ const ROUTE_TITLES: Record<string, { en: string; ne: string; descEn: string; des
     descNe: 'ग्रेडिङ मापदण्ड, अंक प्रविष्टि, नतिजा प्रकाशन र लब्धाङ्कपत्र।',
   },
   '/dashboard/finance': {
-    en: 'Finance & Fees (Demo Mode) | Siksha Nepal',
-    ne: 'आर्थिक तथा शुल्क (डेमो मोड) | शिक्षा नेपाल',
-    descEn: 'Demo fee structure, sample ledger receipts, and financial summary workspace.',
-    descNe: 'डेमो शुल्क संरचना, नमुना रसिद र आर्थिक सारांश कार्यक्षेत्र।',
+    en: 'Finance & Fees | Siksha Nepal',
+    ne: 'आर्थिक तथा शुल्क | शिक्षा नेपाल',
+    descEn: 'Fee structure preview, sample ledger receipts, and non-transactional financial summaries.',
+    descNe: 'शुल्क संरचना पूर्वावलोकन, नमुना रसिद र गैर-कारोबारी आर्थिक सारांश।',
   },
   '/dashboard/communication': {
     en: 'Communication & Notices | Siksha Nepal',

@@ -36,6 +36,7 @@ export const supabase: SupabaseClient | null = (() => {
   const anonKey = readPublicEnv('VITE_SUPABASE_ANON_KEY');
   return createClient(APP_ENV.supabaseUrl, anonKey, {
     auth: {
+      flowType: 'pkce',
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,

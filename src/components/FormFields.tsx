@@ -19,7 +19,7 @@ interface BaseFieldProps {
  * Module constant for control base.
  */
 const CONTROL_BASE =
-  'w-full min-h-[44px] rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] transition-colors duration-150';
+  'w-full min-h-[44px] rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] transition-colors duration-150 focus-visible:border-[var(--color-primary)] disabled:bg-[var(--color-surface-muted)] disabled:opacity-70 disabled:cursor-not-allowed';
 
 /**
  * Accessible text input with associated label, helper copy, and inline validation message.

@@ -18,7 +18,7 @@ import { getAllowedSearchCategories } from '../../utils/search';
 export function GlobalSearchModal() {
   // Shared hooks for language, auth, active institution, router.
   const { language } = useLanguage();
-  const { profile } = useAuth();
+  const { profile, configured } = useAuth();
   const { activeInstitutionId } = useActiveInstitution();
   const { navigate } = useRouter();
   const platformT = getPlatformTranslations(language);
@@ -28,13 +28,21 @@ export function GlobalSearchModal() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<SearchCategory | 'all'>('all');
   const [results, setResults] = useState<GlobalSearchResult[]>([]);
-  const [source, setSource] = useState<'supabase' | 'preview'>('preview');
+  const [source, setSource] = useState<'supabase' | 'preview'>(configured ? 'supabase' : 'preview');
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // Refs for input ref.
+  // Refs for input and trigger focus restoration.
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const role: AppRole = profile?.primary_role ?? 'super_admin';
+  const role: AppRole = profile?.primary_role ?? 'student';
   const allowedCategories = getAllowedSearchCategories(role);
+
+  useEffect(() => {
+    if (category !== 'all' && !allowedCategories.includes(category)) {
+      setCategory('all');
+    }
+  }, [category, allowedCategories]);
 
   // Register keyboard event listener and clean up on unmount.
   useEffect(() => {
@@ -45,13 +53,14 @@ export function GlobalSearchModal() {
         setOpen((prev) => !prev);
       } else if (event.key === 'Escape' && open) {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [open]);
 
-  // Schedule timed updates and clear timers on cleanup.
+  // Move focus to the search input when opened.
   useEffect(() => {
     if (open) {
       window.requestAnimationFrame(() => inputRef.current?.focus());
@@ -64,6 +73,7 @@ export function GlobalSearchModal() {
     let active = true;
     const timer = window.setTimeout(() => {
       setLoading(true);
+      setSearchError(null);
       executePlatformSearch({
         query,
         category,
@@ -76,7 +86,14 @@ export function GlobalSearchModal() {
           setSource(res.source);
         })
         .catch(() => {
-          if (active) setResults([]);
+          if (active) {
+            setResults([]);
+            setSearchError(
+              language === 'ne'
+                ? 'खोजी पूरा गर्न सकिएन। कृपया पुनः प्रयास गर्नुहोस्।'
+                : 'Unable to complete search right now. Please try again.'
+            );
+          }
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -87,7 +104,7 @@ export function GlobalSearchModal() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [open, query, category, role, activeInstitutionId]);
+  }, [open, query, category, role, activeInstitutionId, language]);
 
   // Handles select event.
   const handleSelect = (item: GlobalSearchResult) => {
@@ -98,10 +115,11 @@ export function GlobalSearchModal() {
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={platformT.search.triggerLabel}
-        className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer transition-colors"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors"
       >
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="hidden md:inline whitespace-nowrap">{platformT.search.triggerLabel}</span>
@@ -134,9 +152,12 @@ export function GlobalSearchModal() {
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                }}
                 aria-label={platformT.search.close}
-                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] cursor-pointer"
+                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] cursor-pointer transition-colors"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -165,7 +186,7 @@ export function GlobalSearchModal() {
                   onClick={() => setCategory('all')}
                   aria-pressed={category === 'all'}
                   className={[
-                    'min-h-[36px] rounded-[var(--radius-sm)] border px-2.5 text-xs font-medium cursor-pointer transition-colors',
+                    'min-h-[40px] rounded-[var(--radius-sm)] border px-3 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap',
                     category === 'all'
                       ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-accent-soft-text)]'
                       : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)]',
@@ -180,7 +201,7 @@ export function GlobalSearchModal() {
                     onClick={() => setCategory(cat)}
                     aria-pressed={category === cat}
                     className={[
-                      'min-h-[36px] rounded-[var(--radius-sm)] border px-2.5 text-xs font-medium cursor-pointer transition-colors',
+                      'min-h-[40px] rounded-[var(--radius-sm)] border px-3 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap',
                       category === cat
                         ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-accent-soft-text)]'
                         : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)]',
@@ -200,6 +221,10 @@ export function GlobalSearchModal() {
               {loading ? (
                 <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">
                   {platformT.search.loading}
+                </p>
+              ) : searchError ? (
+                <p className="py-8 text-center text-sm text-[var(--color-error)]">
+                  {searchError}
                 </p>
               ) : results.length === 0 ? (
                 <div className="py-10 text-center space-y-1">

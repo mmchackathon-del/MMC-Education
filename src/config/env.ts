@@ -17,13 +17,14 @@ export function readPublicEnv(key: string): string {
 }
 
 /**
- * Checks whether a URL string uses a valid HTTPS or localhost endpoint.
+ * Checks whether a URL string uses a valid HTTPS endpoint (or localhost strictly outside production builds).
  */
 function isValidPublicEndpoint(url: string): boolean {
   if (!url) {
     return false;
   }
-  return url.startsWith('https://') || url.startsWith('http://localhost');
+  const allowLocalhost = !import.meta.env?.PROD;
+  return url.startsWith('https://') || (allowLocalhost && url.startsWith('http://localhost'));
 }
 
 /**

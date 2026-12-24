@@ -19,6 +19,11 @@ test('matches known routes and rejects unknown paths', () => {
   assert.equal(matchKnownRoute('/dashboard/architecture/'), '/dashboard/architecture');
   assert.equal(matchKnownRoute('/dashboard/finance'), '/dashboard/finance');
   assert.equal(matchKnownRoute('/dashboard/communication/'), '/dashboard/communication');
+  assert.equal(
+    matchKnownRoute('/dashboard/communication?tab=notifications'),
+    '/dashboard/communication'
+  );
+  assert.equal(matchKnownRoute('/auth/callback'), '/auth/callback');
   assert.equal(matchKnownRoute('/nonexistent'), null);
 });
 

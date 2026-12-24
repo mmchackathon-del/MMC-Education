@@ -16,7 +16,7 @@
   - **Parent / Guardian**: Linked student performance tracking and fee monitoring.
   - **Accountant**: Fee structures, payment verification, demo ledgers, and financial reports.
   - **Academic Staff**: Timetable, subject, and enrollment administration.
-- **Preview Demo Mode**: Includes an offline/preview mock session manager and a 1-click **Quick Role Switcher** on the login page for instant testing across all roles without requiring external credentials.
+- **Authentication**: Powered by **Supabase Auth** (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`). Protected routes require a verified Supabase session before allowing live access.
 
 ### 2. Institutional Administration & Directory
 - Multi-institution directory management.
@@ -45,7 +45,7 @@
 - Fee structure creation and assignment to classes/students.
 - Discount rules and scholarship program management.
 - Payment recording, verification/rejection workflow, and official receipt generation.
-- Audit trails, refund previews, and spreadsheet-ready CSV reporting with Demo Mode notices.
+- Audit trails, refund previews, and spreadsheet-ready CSV reporting using non-transactional sample records (live payment writes are locked at the database layer via `supabase/migrations/0007_phase07_finance_demo_guard.sql`).
 
 ### 7. Communication & Notice Board
 - Institutional and targeted announcements.
@@ -54,8 +54,8 @@
 ### 8. Bilingual Localization (English & Nepali)
 - Instant language switcher supporting English and Nepali (`ne`) localization across all screens, navigation, and reports.
 
-### 9. Gemini AI Integration
-- Server-side Gemini AI capabilities for intelligent content assistance, automated summaries, and educational support.
+### 9. Planned AI Assistance (Not Yet Wired)
+- `@google/genai` and `express` are present as template dependencies in `package.json`, with no active server entry point or runtime AI calls wired inside `src/` yet.
 
 ---
 
@@ -63,8 +63,7 @@
 
 - **Frontend**: React 19, TypeScript, Tailwind CSS, Lucide React icons.
 - **Build Tool**: Vite with React plugin and Tailwind v4.
-- **Backend / Database**: Supabase (PostgreSQL with RLS) + robust offline preview storage fallback.
-- **Server**: Express.js middleware integration.
+- **Backend / Database**: Supabase (Auth, PostgreSQL with RLS, Storage, and Realtime).
 - **Testing**: Node.js test runner & TypeScript strict type checking.
 
 ---

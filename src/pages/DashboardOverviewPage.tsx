@@ -80,7 +80,7 @@ export function DashboardOverviewPage() {
               id="dashboard-role-preview"
               value={previewRole}
               onChange={(e) => setPreviewRole(e.target.value as AppRole)}
-              className="min-h-[44px] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm font-medium text-[var(--color-text)] cursor-pointer"
+              className="min-h-[44px] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] focus-visible:border-[var(--color-primary)] transition-colors cursor-pointer"
             >
               {ALL_ROLES.map((roleKey) => (
                 <option key={roleKey} value={roleKey}>

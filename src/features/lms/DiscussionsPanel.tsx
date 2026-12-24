@@ -239,7 +239,7 @@ export function DiscussionsPanel({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={submitting}
+                      disabled={submitting || (replyDrafts[topic.id]?.trim().length ?? 0) < 2}
                       onClick={() => void handleReply(topic.id)}
                     >
                       {lmsT.discussions.replyButton}

@@ -36,25 +36,25 @@ export function AccountantDashboard() {
         <MetricStatCard
           label={workspaceT.dashboards.metrics.collectedFees}
           value={formatNpr(summary.total_collected_npr)}
-          hint={financeCommT.finance.demoMode.badge}
+          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
           icon={Wallet}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.outstandingFees}
           value={formatNpr(summary.total_outstanding_npr)}
-          hint={financeCommT.finance.demoMode.badge}
+          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
           icon={CreditCard}
         />
         <MetricStatCard
           label={workspaceT.dashboards.metrics.paymentRecords}
           value={String(demoState.payments.length)}
-          hint={financeCommT.finance.demoMode.badge}
+          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
           icon={Receipt}
         />
         <MetricStatCard
           label={workspaceT.dashboards.sections.financialReports}
           value={formatNpr(summary.total_refunded_npr)}
-          hint={financeCommT.finance.demoMode.badge}
+          hint={language === 'ne' ? 'नमुना अभिलेख' : 'Sample record'}
           icon={FileText}
         />
       </div>
@@ -62,7 +62,7 @@ export function AccountantDashboard() {
       <QuickActionLinks
         title={workspaceT.dashboards.quickActionsTitle}
         items={[
-          { label: language === 'ne' ? 'आर्थिक तथा शुल्क (डेमो)' : 'Finance & Fees (Demo)', to: '/dashboard/finance' },
+          { label: language === 'ne' ? 'आर्थिक तथा शुल्क' : 'Finance & Fees', to: '/dashboard/finance' },
           { label: language === 'ne' ? 'सञ्चार र सूचना' : 'Communication', to: '/dashboard/communication' },
           { label: workspaceT.dashboards.actions.manageInstitutions, to: '/dashboard/institutions' },
           { label: workspaceT.dashboards.actions.openProfile, to: '/dashboard/profile' },
@@ -97,7 +97,7 @@ export function AccountantDashboard() {
             to="/dashboard/finance"
             className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--color-primary)] hover:underline"
           >
-            {language === 'ne' ? 'डेमो आर्थिक कार्यक्षेत्र खोल्नुहोस् →' : 'Open Demo Finance Workspace →'}
+            {language === 'ne' ? 'आर्थिक कार्यक्षेत्र खोल्नुहोस् →' : 'Open Finance Workspace →'}
           </AppLink>
         </SurfaceCard>
 
