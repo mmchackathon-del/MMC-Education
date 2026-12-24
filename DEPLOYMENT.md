@@ -40,6 +40,7 @@ Execute `supabase/complete_schema.sql` inside the Supabase SQL Editor for a sing
 9. `supabase/migrations/0009_phase09_auth_inquiries_hardening.sql` — Upgrades `handle_new_user()` for Google OAuth metadata (`name` / `picture`) and creates the RLS-protected `institution_inquiries` table.
 10. `supabase/migrations/0010_phase10_google_profile_backfill.sql` — Adds `ensure_own_profile()` self-healing RPC, least-privilege `profiles_insert_own` policy, and backfills missing profiles from `auth.users`.
 11. `supabase/migrations/0011_phase11_live_manual_finance.sql` — Restores authenticated manual counter/bank-voucher finance RPCs and RLS ledger policies while keeping `payment_gateway_configs` disabled.
+12. `supabase/migrations/0012_phase12_profile_rls_grants_repair.sql` — Grants explicit schema/table/function privileges, decouples self-profile `SELECT` RLS (`profiles_select_own`), and refreshes the PostgREST schema cache.
 
 ### Supabase Auth Configuration
 In **Authentication -> URL Configuration**:

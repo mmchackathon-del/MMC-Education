@@ -27,6 +27,7 @@ import type {
   DirectoryMemberRow,
   StudentParentLink,
 } from '../types';
+import { resolveProfileErrorFeedback } from '../utils/authIdentity';
 import { canAssignRole, getRoleLabel } from '../utils/rbac';
 
 /**
@@ -43,10 +44,13 @@ export function UsersManagementPage() {
   const {
     status,
     profileStatus,
+    profileSyncReason,
+    profileError,
     user,
     profile: currentProfile,
     memberships: ownMemberships,
     refreshProfile,
+    signOut,
     configured,
   } = useAuth();
   const { activeInstitutionId } = useActiveInstitution();
@@ -168,31 +172,52 @@ export function UsersManagementPage() {
       <SectionHeading as="h1" title={authT.users.title} subtitle={authT.users.subtitle} />
 
       {configured && status === 'authenticated' && !currentProfile ? (
-        <AlertBanner
-          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
-          title={
-            profileStatus === 'error'
-              ? authT.guards.profileErrorTitle
-              : profileStatus === 'loading'
-                ? authT.guards.loadingProfile
-                : authT.guards.profileMissingTitle
+        (() => {
+          if (profileStatus === 'loading' || profileStatus === 'idle') {
+            return (
+              <AlertBanner tone="info" title={authT.guards.loadingProfile}>
+                <span>{user?.email ?? ''}</span>
+              </AlertBanner>
+            );
           }
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {profileStatus === 'error'
-                ? authT.guards.profileErrorBody
-                : profileStatus === 'loading'
-                  ? user?.email ?? ''
-                  : authT.guards.profileMissingBody}
-            </span>
-            {profileStatus !== 'loading' ? (
-              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
-                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
-              </Button>
-            ) : null}
-          </div>
-        </AlertBanner>
+          const diag = resolveProfileErrorFeedback(
+            profileError ?? {
+              kind:
+                profileStatus === 'missing'
+                  ? profileSyncReason === 'missing_rpc'
+                    ? 'missing_rpc'
+                    : 'profile_not_found'
+                  : profileSyncReason === 'permission_denied'
+                    ? 'permission_denied'
+                    : 'unknown',
+            },
+            authT
+          );
+          return (
+            <AlertBanner tone={diag.tone} title={diag.title}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p>{diag.body}</p>
+                  {diag.hint ? <p className="text-xs opacity-90">{diag.hint}</p> : null}
+                  {diag.refCode ? <p className="font-mono text-xs opacity-80">{diag.refCode}</p> : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!diag.requiresReauth ? (
+                    <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                      {profileStatus === 'missing'
+                        ? authT.guards.syncProfileButton
+                        : authT.guards.retryButton}
+                    </Button>
+                  ) : (
+                    <Button type="button" size="sm" onClick={() => void signOut()}>
+                      {authT.guards.signOutButton}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </AlertBanner>
+          );
+        })()
       ) : null}
 
       {feedback ? <AlertBanner tone={feedback.tone}>{feedback.text}</AlertBanner> : null}

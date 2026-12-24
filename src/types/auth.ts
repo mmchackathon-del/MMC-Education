@@ -126,6 +126,30 @@ export type AuthStateStatus =
 export type ProfileSyncStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 
 /**
+ * Granular, non-sensitive classification for database profile loading or provisioning failures.
+ */
+export type ProfileFailureKind =
+  | 'not_configured'
+  | 'profile_not_found'
+  | 'missing_rpc'
+  | 'permission_denied'
+  | 'connection_failed'
+  | 'schema_mismatch'
+  | 'invalid_config'
+  | 'auth_session'
+  | 'email_conflict'
+  | 'unknown';
+
+/**
+ * Sanitized diagnostic details surfaced safely to authenticated users without exposing secrets or raw SQL.
+ */
+export interface ProfileLoadErrorDetail {
+  kind: ProfileFailureKind;
+  code?: string;
+  status?: number;
+}
+
+/**
  * Shape of editable non-privileged profile fields submitted by authenticated users.
  */
 export interface ProfileUpdatePayload {

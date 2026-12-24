@@ -1,6 +1,6 @@
 // Module imports and dependencies.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { APP_ENV, readPublicEnv } from '../config/env';
+import { APP_ENV, readSupabasePublicKey } from '../config/env';
 
 /**
  * Public integration descriptor summarizing Supabase configuration readiness.
@@ -33,7 +33,10 @@ export const supabase: SupabaseClient | null = (() => {
   if (!APP_ENV.supabaseConfigured) {
     return null;
   }
-  const anonKey = readPublicEnv('VITE_SUPABASE_ANON_KEY');
+  const anonKey = readSupabasePublicKey();
+  if (!anonKey) {
+    return null;
+  }
   return createClient(APP_ENV.supabaseUrl, anonKey, {
     auth: {
       flowType: 'pkce',

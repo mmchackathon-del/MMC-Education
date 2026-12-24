@@ -102,6 +102,20 @@ export interface AuthTranslations {
     profileMissingRpcHint: string;
     profileErrorTitle: string;
     profileErrorBody: string;
+    profilePermissionTitle: string;
+    profilePermissionBody: string;
+    profilePermissionHint: string;
+    profileSchemaTitle: string;
+    profileSchemaBody: string;
+    profileSchemaHint: string;
+    profileConnectionTitle: string;
+    profileConnectionBody: string;
+    profileConfigTitle: string;
+    profileConfigBody: string;
+    profileSessionTitle: string;
+    profileSessionBody: string;
+    profileConflictTitle: string;
+    profileConflictBody: string;
     syncProfileButton: string;
     retryButton: string;
     disabledTitle: string;
@@ -348,10 +362,32 @@ const authEn: AuthTranslations = {
     profileMissingBody:
       'Your Google/email sign-in is active, but your database profile record has not been created yet. Use Sync Profile below to initialize it.',
     profileMissingRpcHint:
-      'Database profile initialization requires migration 0010 (ensure_own_profile) to be applied in Supabase SQL Editor.',
+      'Apply migrations 0010 and 0012 in Supabase SQL Editor to enable automatic profile initialization and self-read permissions.',
     profileErrorTitle: 'Could not load account profile',
     profileErrorBody:
-      'Your sign-in session is active, but reading your profile from the database failed due to a connection or permission error.',
+      'Your sign-in session is active, but reading your profile from the database encountered an unexpected error. Retry or check your Supabase setup.',
+    profilePermissionTitle: 'Database profile access denied',
+    profilePermissionBody:
+      'Your sign-in session is active, but PostgreSQL rejected reading or initializing your profile due to table grants or Row Level Security policies.',
+    profilePermissionHint:
+      'Apply migration 0012_phase12_profile_rls_grants_repair.sql in Supabase SQL Editor to restore authenticated profile privileges and self-read RLS.',
+    profileSchemaTitle: 'Database profile schema incomplete',
+    profileSchemaBody:
+      'The Supabase project connected to this app is missing the profiles table or required columns expected by the workspace.',
+    profileSchemaHint:
+      'Verify migrations 0001 through 0012 have been executed in exact order against the connected Supabase project.',
+    profileConnectionTitle: 'Database connection interrupted',
+    profileConnectionBody:
+      'Your sign-in session is active locally, but the browser could not reach the Supabase database API. Check your network connection and retry.',
+    profileConfigTitle: 'Invalid Supabase configuration',
+    profileConfigBody:
+      'The configured Supabase project URL or public API key was rejected. Verify VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your deployment settings.',
+    profileSessionTitle: 'Session verification required',
+    profileSessionBody:
+      'Your authentication token expired or could not be verified by the database API. Sign out and sign in again to refresh your session.',
+    profileConflictTitle: 'Profile email conflict detected',
+    profileConflictBody:
+      'A database profile with this email address already exists under a different user ID. Contact an administrator to reconcile the account.',
     syncProfileButton: 'Sync Profile',
     retryButton: 'Retry',
     disabledTitle: 'Account unavailable',
@@ -600,10 +636,32 @@ const authNe: AuthTranslations = {
     profileMissingBody:
       'तपाईंको साइन-इन सत्र सक्रिय छ, तर डेटाबेसमा प्रोफाइल अभिलेख अझै बनेको छैन। तलको प्रोफाइल सिङ्क बटन थिचेर अभिलेख सिर्जना गर्नुहोस्।',
     profileMissingRpcHint:
-      'डेटाबेस प्रोफाइल स्वतः सिर्जना गर्न सुपाबेस एसक्यूएल एडिटरमा माइग्रेसन 0010 (ensure_own_profile) लागू गर्नुपर्छ।',
+      'स्वतः प्रोफाइल सिर्जना र अनुमति सक्रिय गर्न सुपाबेस एसक्यूएल एडिटरमा माइग्रेसन 0010 र 0012 लागू गर्नुहोस्।',
     profileErrorTitle: 'खाता प्रोफाइल लोड हुन सकेन',
     profileErrorBody:
-      'तपाईंको साइन-इन सत्र सक्रिय छ, तर जडान वा अनुमति त्रुटिका कारण डेटाबेसबाट प्रोफाइल पढ्न सकिएन।',
+      'तपाईंको साइन-इन सत्र सक्रिय छ, तर डेटाबेसबाट प्रोफाइल पढ्दा अनपेक्षित त्रुटि आयो। पुनः प्रयास गर्नुहोस् वा सुपाबेस सेटअप जाँच गर्नुहोस्।',
+    profilePermissionTitle: 'डेटाबेस प्रोफाइल पहुँच अस्वीकृत भयो',
+    profilePermissionBody:
+      'तपाईंको साइन-इन सत्र सक्रिय छ, तर तालिका अनुमति वा आरएलएस नीतिका कारण डेटाबेसले प्रोफाइल पढ्न वा बनाउन अस्वीकार गर्‍यो।',
+    profilePermissionHint:
+      'प्रोफाइल पहुँच र नीति ठीक गर्न सुपाबेस एसक्यूएल एडिटरमा माइग्रेसन 0012 लागू गर्नुहोस्।',
+    profileSchemaTitle: 'डेटाबेस प्रोफाइल संरचना अपूर्ण छ',
+    profileSchemaBody:
+      'जडान गरिएको सुपाबेस परियोजनामा आवश्यक profiles तालिका वा स्तम्भहरू उपलब्ध छैनन्।',
+    profileSchemaHint:
+      'सही सुपाबेस परियोजनामा माइग्रेसन 0001 देखि 0012 सम्म क्रमशः चलाइएको निश्चित गर्नुहोस्।',
+    profileConnectionTitle: 'डेटाबेस जडान अवरुद्ध भयो',
+    profileConnectionBody:
+      'तपाईंको साइन-इन सत्र सक्रिय छ, तर ब्राउजर सुपाबेस डेटाबेस एपीआईमा पुग्न सकेन। इन्टरनेट जडान जाँचेर पुनः प्रयास गर्नुहोस्।',
+    profileConfigTitle: 'सुपाबेस कन्फिगरेसन अमान्य छ',
+    profileConfigBody:
+      'कन्फिगर गरिएको सुपाबेस यूआरएल वा पब्लिक एपीआई की अस्वीकार भयो। VITE_SUPABASE_URL र VITE_SUPABASE_ANON_KEY जाँच गर्नुहोस्।',
+    profileSessionTitle: 'सत्र पुनः प्रमाणीकरण आवश्यक छ',
+    profileSessionBody:
+      'तपाईंको प्रमाणीकरण टोकनको म्याद सकिएको वा अमान्य भएको छ। कृपया साइन आउट गरी फेरि साइन इन गर्नुहोस्।',
+    profileConflictTitle: 'प्रोफाइल इमेल द्वन्द्व भेटियो',
+    profileConflictBody:
+      'यो इमेल ठेगानामा पहिले नै अर्को प्रयोगकर्ता आईडी अन्तर्गत प्रोफाइल दर्ता छ। खाता मिलाउन प्रशासकसँग सम्पर्क गर्नुहोस्।',
     syncProfileButton: 'प्रोफाइल सिङ्क गर्नुहोस्',
     retryButton: 'पुनः प्रयास गर्नुहोस्',
     disabledTitle: 'खाता उपलब्ध छैन',

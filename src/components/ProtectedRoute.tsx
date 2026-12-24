@@ -7,6 +7,7 @@ import { useLanguage } from '../hooks/useLanguage';
 import { useRouter } from '../hooks/useRouter';
 import { getAuthTranslations } from '../locales/auth';
 import type { AppRole } from '../types';
+import { resolveProfileErrorFeedback } from '../utils/authIdentity';
 import { hasAnyRole } from '../utils/rbac';
 import { AlertBanner } from './AlertBanner';
 import { AppLink } from './AppLink';
@@ -36,6 +37,7 @@ export function ProtectedRoute({
     status,
     profileStatus,
     profileSyncReason,
+    profileError,
     profile,
     identity,
     signOut,
@@ -116,36 +118,48 @@ export function ProtectedRoute({
   }
 
   if (allowedRoles && !profile) {
-    const isError = profileStatus === 'error';
+    const diag = resolveProfileErrorFeedback(
+      profileError ?? {
+        kind:
+          profileStatus === 'missing'
+            ? profileSyncReason === 'missing_rpc'
+              ? 'missing_rpc'
+              : 'profile_not_found'
+            : profileSyncReason === 'permission_denied'
+              ? 'permission_denied'
+              : 'unknown',
+      },
+      authT
+    );
     return (
       <SurfaceCard className="max-w-xl space-y-5">
-        <AlertBanner
-          tone={isError ? 'error' : 'warning'}
-          title={isError ? authT.guards.profileErrorTitle : authT.guards.profileMissingTitle}
-        >
+        <AlertBanner tone={diag.tone} title={diag.title}>
           <div className="space-y-2">
-            <p>{isError ? authT.guards.profileErrorBody : authT.guards.profileMissingBody}</p>
+            <p>{diag.body}</p>
             {identity?.email ? (
               <p className="text-xs font-medium">
                 {identity.fullName ? `${identity.fullName} (${identity.email})` : identity.email}
               </p>
             ) : null}
-            {!isError && profileSyncReason === 'missing_rpc' ? (
-              <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
+            {diag.hint ? <p className="text-xs opacity-90">{diag.hint}</p> : null}
+            {diag.refCode ? (
+              <p className="font-mono text-xs opacity-80">{diag.refCode}</p>
             ) : null}
           </div>
         </AlertBanner>
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => void refreshProfile()}>
-            {isError ? authT.guards.retryButton : authT.guards.syncProfileButton}
-          </Button>
+          {!diag.requiresReauth ? (
+            <Button onClick={() => void refreshProfile()}>
+              {profileStatus === 'missing' ? authT.guards.syncProfileButton : authT.guards.retryButton}
+            </Button>
+          ) : null}
           <AppLink
             to="/dashboard/profile"
             className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
           >
             {authT.guards.goToProfile}
           </AppLink>
-          <Button variant="outline" onClick={() => void signOut()}>
+          <Button variant={diag.requiresReauth ? 'primary' : 'outline'} onClick={() => void signOut()}>
             {authT.guards.signOutButton}
           </Button>
         </div>

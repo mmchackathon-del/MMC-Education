@@ -4,11 +4,16 @@ import type {
   AppRole,
   DirectoryMemberRow,
   InstitutionMembership,
+  ProfileFailureKind,
+  ProfileLoadErrorDetail,
   ProfileUpdatePayload,
   StudentParentLink,
   UserProfile,
 } from '../types';
-import { classifyProfileSyncError, extractAuthUserIdentity } from '../utils/authIdentity';
+import {
+  classifyProfileError,
+  extractAuthUserIdentity,
+} from '../utils/authIdentity';
 import { supabase } from './supabase';
 
 /**
@@ -18,22 +23,62 @@ const PROFILE_COLUMNS =
   'id, email, full_name, phone, avatar_url, address, date_of_birth, gender, primary_role, account_status, bio, created_at, updated_at';
 
 /**
+ * Typed profile service error preserving sanitized failure classification without leaking SQL or secrets.
+ */
+export class ProfileServiceError extends Error {
+  readonly failureKind: ProfileFailureKind;
+  readonly code?: string;
+  readonly status?: number;
+
+  constructor(detail: ProfileLoadErrorDetail, fallbackMessage = 'Failed to load profile.') {
+    super(fallbackMessage);
+    this.name = 'ProfileServiceError';
+    this.failureKind = detail.kind;
+    this.code = detail.code;
+    this.status = detail.status;
+  }
+
+  toDetail(): ProfileLoadErrorDetail {
+    return {
+      kind: this.failureKind,
+      code: this.code,
+      status: this.status,
+    };
+  }
+}
+
+export function toProfileServiceError(
+  error: unknown,
+  options?: { rpcName?: string }
+): ProfileServiceError {
+  if (error instanceof ProfileServiceError) {
+    return error;
+  }
+  const detail = classifyProfileError(error, options);
+  return new ProfileServiceError(detail);
+}
+
+/**
  * Fetches the authenticated user profile record from public.profiles under RLS.
  */
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
   if (!supabase) {
-    return null;
+    throw new ProfileServiceError({ kind: 'not_configured' }, 'Supabase is not configured.');
   }
-  const { data, error } = await supabase
-    .from('profiles')
-    .select(PROFILE_COLUMNS)
-    .eq('id', userId)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(PROFILE_COLUMNS)
+      .eq('id', userId)
+      .maybeSingle();
 
-  if (error) {
-    throw new Error('Failed to load profile.');
+    if (error) {
+      throw toProfileServiceError(error);
+    }
+    return (data as UserProfile | null) ?? null;
+  } catch (err) {
+    throw toProfileServiceError(err);
   }
-  return (data as UserProfile | null) ?? null;
 }
 
 /**
@@ -44,50 +89,94 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 export async function ensureOwnProfile(): Promise<{
   profile: UserProfile | null;
   reason?: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed';
+  detail?: ProfileLoadErrorDetail;
 }> {
   if (!supabase) {
-    return { profile: null, reason: 'not_configured' };
-  }
-  const { data, error } = await supabase.rpc('ensure_own_profile');
-  if (!error) {
-    const row = Array.isArray(data) ? data[0] : data;
-    return { profile: (row as UserProfile | null) ?? null };
+    return {
+      profile: null,
+      reason: 'not_configured',
+      detail: { kind: 'not_configured' },
+    };
   }
 
-  const reason = classifyProfileSyncError(error);
-  if (reason === 'missing_rpc') {
-    const { data: userData } = await supabase.auth.getUser();
-    const authUser = userData?.user ?? null;
-    if (authUser) {
-      const identity = extractAuthUserIdentity(authUser);
-      if (identity) {
-        const { data: inserted, error: insertErr } = await supabase
-          .from('profiles')
-          .insert({
-            id: authUser.id,
-            email: identity.email || `${authUser.id}@users.local`,
-            full_name: identity.fullName || 'Student Member',
-            avatar_url: identity.avatarUrl,
-            primary_role: 'student',
-            account_status: 'pending',
-          })
-          .select(PROFILE_COLUMNS)
-          .maybeSingle();
+  try {
+    const { data, error } = await supabase.rpc('ensure_own_profile');
+    if (!error) {
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row) {
+        return { profile: row as UserProfile };
+      }
+      return {
+        profile: null,
+        reason: 'failed',
+        detail: { kind: 'profile_not_found' },
+      };
+    }
 
-        if (!insertErr && inserted) {
-          return { profile: inserted as UserProfile };
-        }
-        if (insertErr && (insertErr as { code?: string }).code === '23505') {
-          const existing = await fetchUserProfile(authUser.id).catch(() => null);
-          if (existing) {
-            return { profile: existing };
+    const detail = classifyProfileError(error, { rpcName: 'ensure_own_profile' });
+    if (detail.kind === 'missing_rpc') {
+      const { data: userData, error: authUserErr } = await supabase.auth.getUser();
+      if (authUserErr) {
+        const authDetail = classifyProfileError(authUserErr);
+        return {
+          profile: null,
+          reason: authDetail.kind === 'permission_denied' ? 'permission_denied' : 'failed',
+          detail: authDetail,
+        };
+      }
+      const authUser = userData?.user ?? null;
+      if (authUser) {
+        const identity = extractAuthUserIdentity(authUser);
+        if (identity) {
+          const { data: inserted, error: insertErr } = await supabase
+            .from('profiles')
+            .insert({
+              id: authUser.id,
+              email: identity.email || `${authUser.id}@users.local`,
+              full_name: identity.fullName || 'Student Member',
+              avatar_url: identity.avatarUrl,
+              primary_role: 'student',
+              account_status: 'pending',
+            })
+            .select(PROFILE_COLUMNS)
+            .maybeSingle();
+
+          if (!insertErr && inserted) {
+            return { profile: inserted as UserProfile };
+          }
+          if (insertErr) {
+            const insertDetail = classifyProfileError(insertErr);
+            if (insertDetail.kind === 'email_conflict') {
+              const existing = await fetchUserProfile(authUser.id).catch(() => null);
+              if (existing) {
+                return { profile: existing };
+              }
+              return { profile: null, reason: 'failed', detail: insertDetail };
+            }
+            if (insertDetail.kind === 'permission_denied') {
+              // On schemas before migration 0010/0012, missing profiles_insert_own returns 42501 alongside missing_rpc.
+              return { profile: null, reason: 'missing_rpc', detail };
+            }
+            return { profile: null, reason: 'failed', detail: insertDetail };
           }
         }
       }
+      return { profile: null, reason: 'missing_rpc', detail };
     }
-  }
 
-  return { profile: null, reason };
+    return {
+      profile: null,
+      reason: detail.kind === 'permission_denied' ? 'permission_denied' : 'failed',
+      detail,
+    };
+  } catch (err) {
+    const detail = classifyProfileError(err, { rpcName: 'ensure_own_profile' });
+    return {
+      profile: null,
+      reason: detail.kind === 'permission_denied' ? 'permission_denied' : 'failed',
+      detail,
+    };
+  }
 }
 
 /**

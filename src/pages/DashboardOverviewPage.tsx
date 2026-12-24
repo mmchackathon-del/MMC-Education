@@ -19,6 +19,7 @@ import { useLanguage } from '../hooks/useLanguage';
 import { getAuthTranslations } from '../locales/auth';
 import { getWorkspaceTranslations } from '../locales/workspace';
 import type { AppRole } from '../types';
+import { resolveProfileErrorFeedback } from '../utils/authIdentity';
 import { getRoleLabel } from '../utils/rbac';
 
 /**
@@ -58,6 +59,7 @@ export function DashboardOverviewPage() {
     status,
     profileStatus,
     profileSyncReason,
+    profileError,
     profile,
     identity,
     refreshProfile,
@@ -84,7 +86,19 @@ export function DashboardOverviewPage() {
 
   // Never fall back to a demo super_admin identity when the user is signed in.
   if (isAuthenticated && !profile) {
-    const isError = profileStatus === 'error';
+    const diag = resolveProfileErrorFeedback(
+      profileError ?? {
+        kind:
+          profileStatus === 'missing'
+            ? profileSyncReason === 'missing_rpc'
+              ? 'missing_rpc'
+              : 'profile_not_found'
+            : profileSyncReason === 'permission_denied'
+              ? 'permission_denied'
+              : 'unknown',
+      },
+      authT
+    );
     return (
       <div className="space-y-6">
         <SectionHeading
@@ -93,40 +107,44 @@ export function DashboardOverviewPage() {
           subtitle={identity?.email || authT.profile.subtitle}
         />
         <SurfaceCard className="max-w-2xl space-y-5">
-          <AlertBanner
-            tone={isError ? 'error' : 'warning'}
-            title={isError ? authT.guards.profileErrorTitle : authT.guards.profileMissingTitle}
-          >
+          <AlertBanner tone={diag.tone} title={diag.title}>
             <div className="space-y-2">
-              <p>{isError ? authT.guards.profileErrorBody : authT.guards.profileMissingBody}</p>
-              {!isError && profileSyncReason === 'missing_rpc' ? (
-                <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
-              ) : null}
+              <p>{diag.body}</p>
+              {diag.hint ? <p className="text-xs opacity-90">{diag.hint}</p> : null}
+              {diag.refCode ? <p className="font-mono text-xs opacity-80">{diag.refCode}</p> : null}
             </div>
           </AlertBanner>
           <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              disabled={syncing}
-              onClick={async () => {
-                setSyncing(true);
-                try {
-                  await refreshProfile();
-                } finally {
-                  setSyncing(false);
-                }
-              }}
-            >
-              <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {isError ? authT.guards.retryButton : authT.guards.syncProfileButton}
-            </Button>
+            {!diag.requiresReauth ? (
+              <Button
+                type="button"
+                disabled={syncing}
+                onClick={async () => {
+                  setSyncing(true);
+                  try {
+                    await refreshProfile();
+                  } finally {
+                    setSyncing(false);
+                  }
+                }}
+              >
+                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {profileStatus === 'missing'
+                  ? authT.guards.syncProfileButton
+                  : authT.guards.retryButton}
+              </Button>
+            ) : null}
             <AppLink
               to="/dashboard/profile"
               className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
             >
               {authT.guards.goToProfile}
             </AppLink>
-            <Button type="button" variant="outline" onClick={() => void signOut()}>
+            <Button
+              type="button"
+              variant={diag.requiresReauth ? 'primary' : 'outline'}
+              onClick={() => void signOut()}
+            >
               {authT.guards.signOutButton}
             </Button>
           </div>

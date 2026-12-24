@@ -15,6 +15,7 @@ import { useLanguage } from '../hooks/useLanguage';
 import { getAuthTranslations } from '../locales/auth';
 import { updateOwnProfile } from '../services/profile';
 import type { ProfileUpdatePayload } from '../types';
+import { resolveProfileErrorFeedback } from '../utils/authIdentity';
 import { validateProfileUpdate } from '../utils/authValidation';
 import { getRoleLabel } from '../utils/rbac';
 
@@ -29,6 +30,7 @@ export function ProfilePage() {
     status,
     profileStatus,
     profileSyncReason,
+    profileError,
     user,
     profile,
     identity,
@@ -36,6 +38,7 @@ export function ProfilePage() {
     linkedStudents,
     emailVerified,
     refreshProfile,
+    signOut,
     configured,
   } = useAuth();
   const authT = getAuthTranslations(language);
@@ -152,46 +155,52 @@ export function ProfilePage() {
         </AlertBanner>
       ) : null}
 
-      {configured && status === 'authenticated' && profileStatus === 'missing' ? (
-        <AlertBanner tone="warning" title={authT.guards.profileMissingTitle}>
-          <div className="space-y-3">
-            <p>{authT.guards.profileMissingBody}</p>
-            {profileSyncReason === 'missing_rpc' ? (
-              <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
-            ) : null}
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                disabled={syncing}
-                onClick={() => void handleSyncOrRetry()}
-              >
-                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                {authT.guards.syncProfileButton}
-              </Button>
-            </div>
-          </div>
-        </AlertBanner>
-      ) : null}
-
-      {configured && status === 'authenticated' && profileStatus === 'error' ? (
-        <AlertBanner tone="error" title={authT.guards.profileErrorTitle}>
-          <div className="space-y-3">
-            <p>{authT.guards.profileErrorBody}</p>
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                disabled={syncing}
-                onClick={() => void handleSyncOrRetry()}
-              >
-                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                {authT.guards.retryButton}
-              </Button>
-            </div>
-          </div>
-        </AlertBanner>
-      ) : null}
+      {configured && status === 'authenticated' && !profile && (profileStatus === 'missing' || profileStatus === 'error')
+        ? (() => {
+            const diag = resolveProfileErrorFeedback(
+              profileError ?? {
+                kind:
+                  profileStatus === 'missing'
+                    ? profileSyncReason === 'missing_rpc'
+                      ? 'missing_rpc'
+                      : 'profile_not_found'
+                    : profileSyncReason === 'permission_denied'
+                      ? 'permission_denied'
+                      : 'unknown',
+              },
+              authT
+            );
+            return (
+              <AlertBanner tone={diag.tone} title={diag.title}>
+                <div className="space-y-3">
+                  <p>{diag.body}</p>
+                  {diag.hint ? <p className="text-xs opacity-90">{diag.hint}</p> : null}
+                  {diag.refCode ? <p className="font-mono text-xs opacity-80">{diag.refCode}</p> : null}
+                  <div className="flex flex-wrap gap-2">
+                    {!diag.requiresReauth ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={syncing}
+                        onClick={() => void handleSyncOrRetry()}
+                      >
+                        <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        {profileStatus === 'missing'
+                          ? authT.guards.syncProfileButton
+                          : authT.guards.retryButton}
+                      </Button>
+                    ) : null}
+                    {diag.requiresReauth ? (
+                      <Button type="button" size="sm" onClick={() => void signOut()}>
+                        {authT.guards.signOutButton}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </AlertBanner>
+            );
+          })()
+        : null}
 
       {/* Read-only authorization summary protecting privileged fields */}
       <SurfaceCard className="space-y-5">

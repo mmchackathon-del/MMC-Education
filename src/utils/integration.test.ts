@@ -221,6 +221,23 @@ test('disables Demo Mode strictly in production and wires finance to live manual
   assert.equal(m11.includes('CREATE POLICY fee_payments_insert_manual ON public.fee_payments'), true);
 });
 
+// Verify: migration 0012 restores explicit grants and decoupled self-read RLS while profile service preserves error codes.
+test('verifies migration 0012 profile grants/RLS repair and typed profile error reporting', () => {
+  const m12 = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/0012_phase12_profile_rls_grants_repair.sql'),
+    'utf8'
+  );
+  assert.equal(m12.includes('GRANT USAGE ON SCHEMA public TO anon, authenticated'), true);
+  assert.equal(m12.includes('GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated'), true);
+  assert.equal(m12.includes('CREATE POLICY profiles_select_own'), true);
+  assert.equal(m12.includes("NOTIFY pgrst, 'reload schema'"), true);
+
+  const profileService = fs.readFileSync(path.join(ROOT, 'src/services/profile.ts'), 'utf8');
+  assert.equal(profileService.includes('ProfileServiceError'), true);
+  assert.equal(profileService.includes('toProfileServiceError(error)'), true);
+});
+
+
 
 
 

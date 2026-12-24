@@ -5,11 +5,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyProfileError,
   classifyProfileSyncError,
   deriveDisplayIdentity,
   extractAuthUserIdentity,
   normalizeHttpsAvatarUrl,
+  resolveProfileErrorFeedback,
 } from './authIdentity';
+import { isPublicSupabaseClientKey, normalizeSupabaseEndpoint } from '../config/env';
+import { getAuthTranslations } from '../locales/auth';
 import { canAssignRole, getRoleLabel } from './rbac';
 import type { UserProfile } from '../types';
 
@@ -109,4 +113,41 @@ test('classifies profile RPC errors and handles unknown roles safely without thr
   assert.equal(getRoleLabel(undefined, 'ne'), 'तोकिएको छैन');
   assert.equal(getRoleLabel('custom_unknown_role', 'en'), 'custom_unknown_role');
   assert.equal(canAssignRole('student', 'unknown' as never), false);
+});
+
+test('distinguishes RLS, schema, connection, config, session, and missing profile failures cleanly', () => {
+  const en = getAuthTranslations('en');
+
+  assert.equal(classifyProfileError({ code: '42501', message: 'permission denied for table profiles', status: 403 }).kind, 'permission_denied');
+  assert.equal(classifyProfileError({ code: '42P17', message: 'infinite recursion detected in policy' }).kind, 'permission_denied');
+  assert.equal(classifyProfileError({ code: 'PGRST205', message: "Could not find the table 'public.profiles' in the schema cache" }).kind, 'schema_mismatch');
+  assert.equal(classifyProfileError({ code: '42703', message: 'column profiles.bio does not exist' }).kind, 'schema_mismatch');
+  assert.equal(classifyProfileError({ code: 'PGRST301', message: 'JWT expired', status: 401 }).kind, 'auth_session');
+  assert.equal(classifyProfileError({ message: 'Invalid API key', status: 401 }).kind, 'invalid_config');
+  assert.equal(classifyProfileError(Object.assign(new TypeError('Failed to fetch'), { name: 'TypeError' })).kind, 'connection_failed');
+  assert.equal(classifyProfileError({ code: '23505', message: 'duplicate key value' }).kind, 'email_conflict');
+
+  const rlsFeedback = resolveProfileErrorFeedback({ kind: 'permission_denied', code: '42501', status: 403 }, en);
+  assert.equal(rlsFeedback.title, en.guards.profilePermissionTitle);
+  assert.equal(rlsFeedback.refCode, 'Code 42501 · HTTP 403');
+  assert.equal(rlsFeedback.requiresReauth, false);
+
+  const sessionFeedback = resolveProfileErrorFeedback({ kind: 'auth_session', code: 'PGRST301', status: 401 }, en);
+  assert.equal(sessionFeedback.requiresReauth, true);
+  assert.equal(sessionFeedback.title, en.guards.profileSessionTitle);
+});
+
+test('validates Supabase endpoint URLs and rejects service_role secrets in client configuration', () => {
+  assert.equal(normalizeSupabaseEndpoint('https://abcxyz.supabase.co/', false), 'https://abcxyz.supabase.co');
+  assert.equal(normalizeSupabaseEndpoint('http://localhost:54321', false), '');
+  assert.equal(normalizeSupabaseEndpoint('http://localhost:54321', true), 'http://localhost:54321');
+  assert.equal(normalizeSupabaseEndpoint('not-a-url', true), '');
+
+  // Base64url header/payload for {"role":"service_role"} must be rejected client-side.
+  const fakeServiceRoleJwt = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from('{"role":"service_role"}').toString('base64url')}.sig`;
+  const fakeAnonJwt = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from('{"role":"anon"}').toString('base64url')}.sig`;
+  assert.equal(isPublicSupabaseClientKey(fakeServiceRoleJwt), false);
+  assert.equal(isPublicSupabaseClientKey('sb_secret_12345'), false);
+  assert.equal(isPublicSupabaseClientKey(fakeAnonJwt), true);
+  assert.equal(isPublicSupabaseClientKey('sb_publishable_12345'), true);
 });

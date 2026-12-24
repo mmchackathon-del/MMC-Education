@@ -16,17 +16,23 @@ import {
   fetchOwnMemberships,
   fetchStudentParentLinks,
   fetchUserProfile,
+  toProfileServiceError,
 } from '../services/profile';
 import { signOutCurrentUser } from '../services/auth';
 import { supabase } from '../services/supabase';
 import type {
   AuthStateStatus,
   InstitutionMembership,
+  ProfileLoadErrorDetail,
   ProfileSyncStatus,
   StudentParentLink,
   UserProfile,
 } from '../types';
-import { deriveDisplayIdentity, type DisplayIdentity } from '../utils/authIdentity';
+import {
+  classifyProfileError,
+  deriveDisplayIdentity,
+  type DisplayIdentity,
+} from '../utils/authIdentity';
 import { isAccountAccessible } from '../utils/rbac';
 
 /**
@@ -36,6 +42,7 @@ interface AuthContextValue {
   status: AuthStateStatus;
   profileStatus: ProfileSyncStatus;
   profileSyncReason?: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed';
+  profileError: ProfileLoadErrorDetail | null;
   configured: boolean;
   session: Session | null;
   user: User | null;
@@ -67,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileSyncReason, setProfileSyncReason] = useState<
     'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed' | undefined
   >(undefined);
+  const [profileError, setProfileError] = useState<ProfileLoadErrorDetail | null>(null);
   // Component state for session, verified user, profile, memberships, linked students.
   const [session, setSession] = useState<Session | null>(null);
   const [verifiedUser, setVerifiedUser] = useState<User | null>(null);
@@ -99,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setProfileStatus('idle');
     setProfileSyncReason(undefined);
+    setProfileError(null);
     setMemberships([]);
     setLinkedStudents([]);
   }, []);
@@ -118,10 +127,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const currentSeq = ++requestSeq.current;
       setProfileStatus('loading');
       setProfileSyncReason(undefined);
+      setProfileError(null);
 
       let task: Promise<UserProfile | null> | null = null;
       task = (async (): Promise<UserProfile | null> => {
         try {
+          let effectiveUid = uid;
+          let authCheckDetail: ProfileLoadErrorDetail | null = null;
+
           // Verify authoritative Supabase Auth user identity (including fresh OAuth user_metadata).
           if (supabase) {
             const { data: userData, error: userErr } = await supabase.auth.getUser();
@@ -143,18 +156,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setStatus('unauthenticated');
                 return null;
               }
-            } else if (userData.user && userData.user.id === uid) {
+              authCheckDetail = classifyProfileError(userErr);
+            } else if (userData.user) {
+              effectiveUid = userData.user.id;
               setVerifiedUser(userData.user);
             }
           }
 
-          const [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
-            fetchUserProfile(uid),
-            fetchOwnMemberships(uid),
+          let [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
+            fetchUserProfile(effectiveUid),
+            fetchOwnMemberships(effectiveUid),
             fetchStudentParentLinks(),
           ]);
           if (currentSeq !== requestSeq.current) {
             return null;
+          }
+
+          // If PostgREST rejected the JWT briefly right after OAuth/reload, refresh session once and retry.
+          if (profileRes.status === 'rejected' && supabase) {
+            const initialErr = toProfileServiceError(profileRes.reason);
+            if (initialErr.failureKind === 'auth_session') {
+              const { data: refreshedSession, error: refreshErr } =
+                await supabase.auth.refreshSession();
+              if (currentSeq !== requestSeq.current) {
+                return null;
+              }
+              if (!refreshErr && refreshedSession.session?.user) {
+                sessionRef.current = refreshedSession.session;
+                setSession(refreshedSession.session);
+                setVerifiedUser(refreshedSession.session.user);
+                effectiveUid = refreshedSession.session.user.id;
+                [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
+                  fetchUserProfile(effectiveUid),
+                  fetchOwnMemberships(effectiveUid),
+                  fetchStudentParentLinks(),
+                ]);
+                if (currentSeq !== requestSeq.current) {
+                  return null;
+                }
+              }
+            }
           }
 
           let nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : null;
@@ -166,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             | 'permission_denied'
             | 'failed'
             | undefined;
+          let nextProfileError: ProfileLoadErrorDetail | null = null;
 
           // Automatically initialize missing profile row for authenticated users (e.g. Google OAuth)
           // via server-verified ensure_own_profile() RPC without overwriting existing edits.
@@ -179,14 +221,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               nextProfileStatus = 'ready';
             } else {
               nextSyncReason = ensured.reason;
+              nextProfileError = ensured.detail ?? { kind: 'profile_not_found' };
               nextProfileStatus =
-                ensured.reason === 'permission_denied' || ensured.reason === 'failed'
+                ensured.reason === 'permission_denied' ||
+                ensured.reason === 'failed' ||
+                (nextProfileError.kind !== 'missing_rpc' &&
+                  nextProfileError.kind !== 'profile_not_found')
                   ? 'error'
                   : 'missing';
             }
           } else if (profileRes.status === 'rejected') {
+            const svcErr = toProfileServiceError(profileRes.reason);
             nextProfile = profileRef.current;
-            nextSyncReason = 'failed';
+            const resolvedDetail =
+              svcErr.failureKind === 'unknown' && authCheckDetail
+                ? authCheckDetail
+                : svcErr.toDetail();
+            nextProfileError = nextProfile ? null : resolvedDetail;
+            nextSyncReason =
+              resolvedDetail.kind === 'permission_denied'
+                ? 'permission_denied'
+                : resolvedDetail.kind === 'not_configured'
+                  ? 'not_configured'
+                  : 'failed';
             nextProfileStatus = nextProfile ? 'ready' : 'error';
           }
 
@@ -196,8 +253,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(nextProfile ?? null);
           setProfileStatus(nextProfileStatus);
           setProfileSyncReason(nextSyncReason);
+          setProfileError(nextProfileError);
           setMemberships(nextMemberships);
-          setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
+          setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === effectiveUid));
 
           // If the profile fetch/init did not produce a ready row, allow a subsequent retry.
           if (!nextProfile) {
@@ -210,11 +268,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setStatus('authenticated');
           }
           return nextProfile ?? null;
-        } catch {
+        } catch (err) {
           if (currentSeq === requestSeq.current) {
             lastFetchedUid.current = null;
+            const detail = classifyProfileError(err);
             setProfileStatus(profileRef.current ? 'ready' : 'error');
-            setProfileSyncReason('failed');
+            setProfileSyncReason(
+              detail.kind === 'permission_denied' ? 'permission_denied' : 'failed'
+            );
+            setProfileError(profileRef.current ? null : detail);
             // Preserve authenticated state whenever a valid Supabase session is active.
             setStatus(sessionRef.current?.user ? 'authenticated' : 'error');
           }
@@ -321,6 +383,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       profileStatus,
       profileSyncReason,
+      profileError,
       configured: APP_ENV.supabaseConfigured,
       session,
       user: activeUser,
@@ -336,6 +399,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       profileStatus,
       profileSyncReason,
+      profileError,
       session,
       activeUser,
       profile,

@@ -26,6 +26,8 @@ export type {
   StudentParentLink,
   AuthStateStatus,
   ProfileSyncStatus,
+  ProfileFailureKind,
+  ProfileLoadErrorDetail,
   ProfileUpdatePayload,
   RoleDefinition,
   DirectoryMemberRow,

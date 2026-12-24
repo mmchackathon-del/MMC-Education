@@ -69,6 +69,7 @@ import {
   verifyDemoPaymentPreview,
   type DemoFinanceWorkspaceState,
 } from '../utils/demoFinance';
+import { resolveProfileErrorFeedback } from '../utils/authIdentity';
 import { roundNpr } from '../utils/finance';
 import { canManageFinance, canViewInstitutionFinance } from '../utils/rbac';
 
@@ -124,7 +125,16 @@ export default function FinancePage() {
   const { language } = useLanguage();
   const financeCommT = getFinanceCommTranslations(language);
   const authT = getAuthTranslations(language);
-  const { status, profileStatus, profile, user, refreshProfile } = useAuth();
+  const {
+    status,
+    profileStatus,
+    profileSyncReason,
+    profileError,
+    profile,
+    user,
+    refreshProfile,
+    signOut,
+  } = useAuth();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
 
   const isDemoMode = APP_ENV.allowDemoMode && status === 'unconfigured';
@@ -527,38 +537,72 @@ export default function FinancePage() {
 
   // Guard authenticated sessions waiting for profile initialization in production/live mode.
   if (isAuthenticated && !profile) {
-    const isProfileError = profileStatus === 'error';
+    if (profileStatus === 'loading' || profileStatus === 'idle') {
+      return (
+        <div className="space-y-6">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text)] sm:text-3xl">
+            {financeCommT.finance.live.title}
+          </h1>
+          <SurfaceCard className="max-w-2xl p-6">
+            <p className="text-sm font-medium text-[var(--color-text-secondary)]">
+              {authT.guards.loadingProfile}
+            </p>
+          </SurfaceCard>
+        </div>
+      );
+    }
+    const diag = resolveProfileErrorFeedback(
+      profileError ?? {
+        kind:
+          profileStatus === 'missing'
+            ? profileSyncReason === 'missing_rpc'
+              ? 'missing_rpc'
+              : 'profile_not_found'
+            : profileSyncReason === 'permission_denied'
+              ? 'permission_denied'
+              : 'unknown',
+      },
+      authT
+    );
     return (
       <div className="space-y-6">
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text)] sm:text-3xl">
           {financeCommT.finance.live.title}
         </h1>
         <SurfaceCard className="max-w-2xl space-y-4">
-          <AlertBanner
-            tone={isProfileError ? 'error' : 'warning'}
-            title={
-              isProfileError ? authT.guards.profileErrorTitle : authT.guards.profileMissingTitle
-            }
-          >
-            <p>
-              {isProfileError ? authT.guards.profileErrorBody : authT.guards.profileMissingBody}
-            </p>
+          <AlertBanner tone={diag.tone} title={diag.title}>
+            <div className="space-y-2">
+              <p>{diag.body}</p>
+              {diag.hint ? <p className="text-xs opacity-90">{diag.hint}</p> : null}
+              {diag.refCode ? <p className="font-mono text-xs opacity-80">{diag.refCode}</p> : null}
+            </div>
           </AlertBanner>
           <div className="flex flex-wrap gap-3">
+            {!diag.requiresReauth ? (
+              <Button
+                type="button"
+                disabled={syncingProfile}
+                onClick={async () => {
+                  setSyncingProfile(true);
+                  try {
+                    await refreshProfile();
+                  } finally {
+                    setSyncingProfile(false);
+                  }
+                }}
+              >
+                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {profileStatus === 'missing'
+                  ? authT.guards.syncProfileButton
+                  : authT.guards.retryButton}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              disabled={syncingProfile}
-              onClick={async () => {
-                setSyncingProfile(true);
-                try {
-                  await refreshProfile();
-                } finally {
-                  setSyncingProfile(false);
-                }
-              }}
+              variant={diag.requiresReauth ? 'primary' : 'outline'}
+              onClick={() => void signOut()}
             >
-              <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {isProfileError ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              {authT.guards.signOutButton}
             </Button>
           </div>
         </SurfaceCard>
