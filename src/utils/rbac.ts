@@ -29,16 +29,25 @@ export function canAssignRole(actorRole: AppRole, targetRole: AppRole): boolean 
   if (targetRole === 'super_admin') {
     return false;
   }
-  const actorLevel = ROLE_DEFINITIONS[actorRole].hierarchyLevel;
-  const targetLevel = ROLE_DEFINITIONS[targetRole].hierarchyLevel;
-  return targetLevel < actorLevel;
+  const actorDef = ROLE_DEFINITIONS[actorRole];
+  const targetDef = ROLE_DEFINITIONS[targetRole];
+  if (!actorDef || !targetDef) {
+    return false;
+  }
+  return targetDef.hierarchyLevel < actorDef.hierarchyLevel;
 }
 
 /**
- * Returns the localized display label for a role key.
+ * Returns the localized display label for a role key safely.
  */
-export function getRoleLabel(role: AppRole, language: 'en' | 'ne'): string {
-  const def = ROLE_DEFINITIONS[role];
+export function getRoleLabel(role: AppRole | string | null | undefined, language: 'en' | 'ne'): string {
+  if (!role) {
+    return language === 'ne' ? 'तोकिएको छैन' : 'Unassigned';
+  }
+  const def = ROLE_DEFINITIONS[role as AppRole];
+  if (!def) {
+    return String(role);
+  }
   return language === 'ne' ? def.labelNe : def.labelEn;
 }
 

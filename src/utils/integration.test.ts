@@ -148,4 +148,34 @@ test('guards OAuth callback lifecycle and auth context against session loss', ()
   assert.equal(app.includes('/auth/callback${search}${rawHash}'), true);
 });
 
+// Verify: guarantees Google profile backfill migration and eliminates demo fallbacks for signed-in users.
+test('verifies migration 0010 and eliminates demo identity or role fallbacks for authenticated users', () => {
+  const m10 = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/0010_phase10_google_profile_backfill.sql'),
+    'utf8'
+  );
+  assert.equal(m10.includes('CREATE OR REPLACE FUNCTION public.ensure_own_profile()'), true);
+  assert.equal(m10.includes('GRANT EXECUTE ON FUNCTION public.ensure_own_profile() TO authenticated'), true);
+  assert.equal(m10.includes("'student', 'pending'"), true);
+  assert.equal(m10.includes('INSERT INTO public.profiles'), true);
+
+  const profilePage = fs.readFileSync(path.join(ROOT, 'src/pages/ProfilePage.tsx'), 'utf8');
+  assert.equal(profilePage.includes('authT.auth.emailPlaceholder'), false);
+  assert.equal(profilePage.includes('authT.profile.accountSectionTitle'), false);
+
+  const overviewPage = fs.readFileSync(
+    path.join(ROOT, 'src/pages/DashboardOverviewPage.tsx'),
+    'utf8'
+  );
+  assert.equal(overviewPage.includes('isAuthenticated && !profile'), true);
+  assert.equal(overviewPage.includes('isUnconfiguredPreview'), true);
+
+  const commPage = fs.readFileSync(path.join(ROOT, 'src/pages/CommunicationPage.tsx'), 'utf8');
+  assert.equal(commPage.includes('Promise.allSettled'), true);
+
+  const usersPage = fs.readFileSync(path.join(ROOT, 'src/pages/UsersManagementPage.tsx'), 'utf8');
+  assert.equal(usersPage.includes('Promise.allSettled'), true);
+});
+
+
 

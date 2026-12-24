@@ -1,6 +1,7 @@
 // Module imports and dependencies.
 import { useState } from 'react';
-import { AlertBanner, SectionHeading } from '../components';
+import { RefreshCw } from 'lucide-react';
+import { AlertBanner, AppLink, Button, SectionHeading, SurfaceCard } from '../components';
 import { ALL_ROLES } from '../config/roles';
 import {
   AcademicStaffDashboard,
@@ -14,6 +15,7 @@ import {
 } from '../features/dashboards';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { getAuthTranslations } from '../locales/auth';
 import { getWorkspaceTranslations } from '../locales/workspace';
 import type { AppRole } from '../types';
 import { getRoleLabel } from '../utils/rbac';
@@ -45,19 +47,97 @@ function renderRoleDashboard(role: AppRole) {
 }
 
 /**
- * Role-aware workspace dashboard rendering real statistics for authenticated roles or honest empty structures before Supabase setup.
+ * Role-aware workspace dashboard rendering real statistics for verified authenticated roles,
+ * profile recovery for signed-in users without a DB profile yet, or honest preview only when unconfigured.
  */
 export function DashboardOverviewPage() {
   // Shared hooks for language, auth.
   const { language } = useLanguage();
-  const { status, profile } = useAuth();
+  const {
+    status,
+    profileStatus,
+    profileSyncReason,
+    profile,
+    identity,
+    refreshProfile,
+    signOut,
+  } = useAuth();
+  const authT = getAuthTranslations(language);
   const workspaceT = getWorkspaceTranslations(language);
-  // Component state for preview role.
+  // Component state for preview role (used strictly when Supabase is unconfigured).
   const [previewRole, setPreviewRole] = useState<AppRole>('super_admin');
+  const [syncing, setSyncing] = useState(false);
 
-  const isAuthenticated = status === 'authenticated' && profile !== null;
-  const activeRole: AppRole = isAuthenticated ? profile.primary_role : previewRole;
-  const roleHeader = workspaceT.dashboards.roles[activeRole];
+  const isUnconfiguredPreview = status === 'unconfigured';
+  const isAuthenticated = status === 'authenticated';
+
+  if (isAuthenticated && (profileStatus === 'loading' || (!profile && profileStatus === 'idle'))) {
+    return (
+      <SurfaceCard className="p-8 space-y-3" muted>
+        <p className="text-sm font-medium text-[var(--color-text-secondary)]">
+          {authT.guards.loadingProfile}
+        </p>
+      </SurfaceCard>
+    );
+  }
+
+  // Never fall back to a demo super_admin identity when the user is signed in.
+  if (isAuthenticated && !profile) {
+    const isError = profileStatus === 'error';
+    return (
+      <div className="space-y-6">
+        <SectionHeading
+          as="h1"
+          title={identity?.fullName || identity?.email || authT.profile.title}
+          subtitle={identity?.email || authT.profile.subtitle}
+        />
+        <SurfaceCard className="max-w-2xl space-y-5">
+          <AlertBanner
+            tone={isError ? 'error' : 'warning'}
+            title={isError ? authT.guards.profileErrorTitle : authT.guards.profileMissingTitle}
+          >
+            <div className="space-y-2">
+              <p>{isError ? authT.guards.profileErrorBody : authT.guards.profileMissingBody}</p>
+              {!isError && profileSyncReason === 'missing_rpc' ? (
+                <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
+              ) : null}
+            </div>
+          </AlertBanner>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              disabled={syncing}
+              onClick={async () => {
+                setSyncing(true);
+                try {
+                  await refreshProfile();
+                } finally {
+                  setSyncing(false);
+                }
+              }}
+            >
+              <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {isError ? authT.guards.retryButton : authT.guards.syncProfileButton}
+            </Button>
+            <AppLink
+              to="/dashboard/profile"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+            >
+              {authT.guards.goToProfile}
+            </AppLink>
+            <Button type="button" variant="outline" onClick={() => void signOut()}>
+              {authT.guards.signOutButton}
+            </Button>
+          </div>
+        </SurfaceCard>
+      </div>
+    );
+  }
+
+  const activeRole: AppRole =
+    isAuthenticated && profile ? profile.primary_role : isUnconfiguredPreview ? previewRole : 'student';
+  const roleHeader =
+    workspaceT.dashboards.roles[activeRole] ?? workspaceT.dashboards.roles.student;
 
   return (
     <div className="space-y-6">
@@ -68,7 +148,7 @@ export function DashboardOverviewPage() {
           subtitle={roleHeader.subtitle}
         />
 
-        {!isAuthenticated ? (
+        {isUnconfiguredPreview ? (
           <div className="flex flex-col gap-1 shrink-0">
             <label
               htmlFor="dashboard-role-preview"
@@ -92,7 +172,7 @@ export function DashboardOverviewPage() {
         ) : null}
       </div>
 
-      {!isAuthenticated ? (
+      {isUnconfiguredPreview ? (
         <AlertBanner tone="warning" title={workspaceT.dashboards.previewBannerTitle}>
           <p>{workspaceT.dashboards.previewBannerBody}</p>
         </AlertBanner>

@@ -94,16 +94,22 @@ export interface AuthTranslations {
   // Guards localized section.
   guards: {
     loadingSession: string;
+    loadingProfile: string;
     unauthorizedTitle: string;
     unauthorizedBody: string;
     profileMissingTitle: string;
     profileMissingBody: string;
+    profileMissingRpcHint: string;
+    profileErrorTitle: string;
+    profileErrorBody: string;
+    syncProfileButton: string;
     retryButton: string;
     disabledTitle: string;
     disabledBody: string;
     suspendedBody: string;
     signOutButton: string;
     goToProfile: string;
+    goToOverview: string;
     goToLogin: string;
     previewModeTitle: string;
     previewModeBody: string;
@@ -335,17 +341,25 @@ const authEn: AuthTranslations = {
   // Guards localized section.
   guards: {
     loadingSession: 'Checking authentication session...',
+    loadingProfile: 'Loading your account profile and role permissions...',
     unauthorizedTitle: 'Access restricted',
     unauthorizedBody: 'Your current account role does not have permission to view this page.',
-    profileMissingTitle: 'Account profile unavailable',
+    profileMissingTitle: 'Profile setup incomplete',
     profileMissingBody:
-      'Your sign-in session is active, but your profile record could not be loaded yet. Retry or contact your administrator if this persists.',
+      'Your Google/email sign-in is active, but your database profile record has not been created yet. Use Sync Profile below to initialize it.',
+    profileMissingRpcHint:
+      'Database profile initialization requires migration 0010 (ensure_own_profile) to be applied in Supabase SQL Editor.',
+    profileErrorTitle: 'Could not load account profile',
+    profileErrorBody:
+      'Your sign-in session is active, but reading your profile from the database failed due to a connection or permission error.',
+    syncProfileButton: 'Sync Profile',
     retryButton: 'Retry',
     disabledTitle: 'Account unavailable',
     disabledBody: 'This account has been disabled by an administrator. Contact your institution for assistance.',
     suspendedBody: 'This account is currently suspended. Contact your institution administrator to restore access.',
     signOutButton: 'Sign Out',
     goToProfile: 'Open My Profile',
+    goToOverview: 'Return to Dashboard',
     goToLogin: 'Sign In',
     previewModeTitle: 'Supabase not connected yet',
     previewModeBody:
@@ -579,17 +593,25 @@ const authNe: AuthTranslations = {
   // Guards localized section.
   guards: {
     loadingSession: 'प्रमाणीकरण सत्र जाँच गरिँदैछ...',
+    loadingProfile: 'तपाईंको खाता प्रोफाइल र भूमिका अनुमति लोड हुँदैछ...',
     unauthorizedTitle: 'पहुँच निषेधित',
     unauthorizedBody: 'तपाईंको हालको भूमिकालाई यो पृष्ठ हेर्ने अनुमति छैन।',
-    profileMissingTitle: 'खाता प्रोफाइल उपलब्ध भएन',
+    profileMissingTitle: 'प्रोफाइल सेटअप पूरा हुन बाँकी छ',
     profileMissingBody:
-      'तपाईंको सत्र सक्रिय छ, तर प्रोफाइल अभिलेख लोड हुन सकेन। कृपया पुनः प्रयास गर्नुहोस् वा प्रशासकसँग सम्पर्क गर्नुहोस्।',
+      'तपाईंको साइन-इन सत्र सक्रिय छ, तर डेटाबेसमा प्रोफाइल अभिलेख अझै बनेको छैन। तलको प्रोफाइल सिङ्क बटन थिचेर अभिलेख सिर्जना गर्नुहोस्।',
+    profileMissingRpcHint:
+      'डेटाबेस प्रोफाइल स्वतः सिर्जना गर्न सुपाबेस एसक्यूएल एडिटरमा माइग्रेसन 0010 (ensure_own_profile) लागू गर्नुपर्छ।',
+    profileErrorTitle: 'खाता प्रोफाइल लोड हुन सकेन',
+    profileErrorBody:
+      'तपाईंको साइन-इन सत्र सक्रिय छ, तर जडान वा अनुमति त्रुटिका कारण डेटाबेसबाट प्रोफाइल पढ्न सकिएन।',
+    syncProfileButton: 'प्रोफाइल सिङ्क गर्नुहोस्',
     retryButton: 'पुनः प्रयास गर्नुहोस्',
     disabledTitle: 'खाता उपलब्ध छैन',
     disabledBody: 'यो खाता प्रशासकद्वारा निष्क्रिय पारिएको छ। सहायताका लागि संस्थामा सम्पर्क गर्नुहोस्।',
     suspendedBody: 'यो खाता हाल निलम्बित छ। पहुँच पुनः सुचारु गर्न संस्था प्रशासकसँग सम्पर्क गर्नुहोस्।',
     signOutButton: 'साइन आउट',
     goToProfile: 'मेरो प्रोफाइल खोल्नुहोस्',
+    goToOverview: 'ड्यासबोर्डमा फर्कनुहोस्',
     goToLogin: 'साइन इन',
     previewModeTitle: 'सुपाबेस जडान हुन बाँकी',
     previewModeBody:

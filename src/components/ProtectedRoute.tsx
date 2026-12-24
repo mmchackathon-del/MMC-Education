@@ -22,7 +22,8 @@ interface ProtectedRouteProps {
 }
 
 /**
- * Route guard handling loading, unconfigured Supabase, unauthenticated, disabled, and unauthorized states.
+ * Route guard handling auth loading, profile loading/missing/error recovery,
+ * unconfigured preview boundaries, disabled accounts, and role-based access control.
  */
 export function ProtectedRoute({
   children,
@@ -30,16 +31,24 @@ export function ProtectedRoute({
   allowUnconfiguredPreview = false,
 }: ProtectedRouteProps) {
   // Shared hooks for auth, language, router.
-  const { status, profile, signOut, refreshProfile } = useAuth();
+  const {
+    status,
+    profileStatus,
+    profileSyncReason,
+    profile,
+    identity,
+    signOut,
+    refreshProfile,
+  } = useAuth();
   const { language } = useLanguage();
   const { pathname, search } = useRouter();
   const authT = getAuthTranslations(language);
 
-  if (status === 'loading') {
+  if (status === 'loading' || (status === 'authenticated' && profileStatus === 'loading' && !profile)) {
     return (
       <SurfaceCard className="p-8 space-y-3" muted>
         <p className="text-sm font-medium text-[var(--color-text-secondary)]">
-          {authT.guards.loadingSession}
+          {status === 'authenticated' ? authT.guards.loadingProfile : authT.guards.loadingSession}
         </p>
       </SurfaceCard>
     );
@@ -106,15 +115,35 @@ export function ProtectedRoute({
   }
 
   if (allowedRoles && !profile) {
+    const isError = profileStatus === 'error';
     return (
       <SurfaceCard className="max-w-xl space-y-5">
-        <AlertBanner tone="warning" title={authT.guards.profileMissingTitle}>
-          <p>{authT.guards.profileMissingBody}</p>
+        <AlertBanner
+          tone={isError ? 'error' : 'warning'}
+          title={isError ? authT.guards.profileErrorTitle : authT.guards.profileMissingTitle}
+        >
+          <div className="space-y-2">
+            <p>{isError ? authT.guards.profileErrorBody : authT.guards.profileMissingBody}</p>
+            {identity?.email ? (
+              <p className="text-xs font-medium">
+                {identity.fullName ? `${identity.fullName} (${identity.email})` : identity.email}
+              </p>
+            ) : null}
+            {!isError && profileSyncReason === 'missing_rpc' ? (
+              <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
+            ) : null}
+          </div>
         </AlertBanner>
         <div className="flex flex-wrap gap-3">
           <Button onClick={() => void refreshProfile()}>
-            {authT.guards.retryButton}
+            {isError ? authT.guards.retryButton : authT.guards.syncProfileButton}
           </Button>
+          <AppLink
+            to="/dashboard/profile"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {authT.guards.goToProfile}
+          </AppLink>
           <Button variant="outline" onClick={() => void signOut()}>
             {authT.guards.signOutButton}
           </Button>
@@ -140,12 +169,20 @@ export function ProtectedRoute({
             </p>
           </div>
         </div>
-        <AppLink
-          to="/dashboard/profile"
-          className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
-        >
-          {authT.guards.goToProfile}
-        </AppLink>
+        <div className="flex flex-wrap gap-3">
+          <AppLink
+            to="/dashboard/profile"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {authT.guards.goToProfile}
+          </AppLink>
+          <AppLink
+            to="/dashboard"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary)] px-5 py-2.5 text-sm font-semibold text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)]"
+          >
+            {authT.guards.goToOverview}
+          </AppLink>
+        </div>
       </SurfaceCard>
     );
   }

@@ -1,6 +1,6 @@
 // Module imports and dependencies.
-import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Clock, User as UserIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, Clock, RefreshCw, User as UserIcon } from 'lucide-react';
 import {
   AlertBanner,
   Button,
@@ -19,12 +19,25 @@ import { validateProfileUpdate } from '../utils/authValidation';
 import { getRoleLabel } from '../utils/rbac';
 
 /**
- * Authenticated profile management view adapting fields across Student, Teacher, Parent, and Admin memberships.
+ * Authenticated profile management view displaying verified Supabase Auth identity
+ * alongside editable non-privileged database profile attributes.
  */
 export function ProfilePage() {
   // Shared hooks for language, auth.
   const { language } = useLanguage();
-  const { profile, memberships, linkedStudents, emailVerified, refreshProfile, configured } = useAuth();
+  const {
+    status,
+    profileStatus,
+    profileSyncReason,
+    user,
+    profile,
+    identity,
+    memberships,
+    linkedStudents,
+    emailVerified,
+    refreshProfile,
+    configured,
+  } = useAuth();
   const authT = getAuthTranslations(language);
 
   // Component state for form.
@@ -37,25 +50,61 @@ export function ProfilePage() {
     gender: null,
     bio: '',
   });
-  // Component state for errors, saving, feedback.
+  // Component state for errors, saving, syncing, feedback.
   const [errors, setErrors] = useState<Partial<Record<keyof ProfileUpdatePayload, string>>>({});
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const syncedUidRef = useRef<string | null>(null);
+  const isDirtyRef = useRef(false);
 
-  // Synchronize derived local state when dependencies change.
+  // Synchronize form fields from DB profile (or verified Google identity while loading/missing)
+  // without clobbering unsaved user edits during background auth refreshes.
   useEffect(() => {
     if (profile) {
-      setForm({
-        full_name: profile.full_name,
-        phone: profile.phone ?? '',
-        avatar_url: profile.avatar_url ?? '',
-        address: profile.address ?? '',
-        date_of_birth: profile.date_of_birth ?? '',
-        gender: profile.gender ?? null,
-        bio: profile.bio ?? '',
-      });
+      const uidChanged = syncedUidRef.current !== profile.id;
+      if (uidChanged || !isDirtyRef.current) {
+        syncedUidRef.current = profile.id;
+        isDirtyRef.current = false;
+        setForm({
+          full_name: profile.full_name || identity?.fullName || '',
+          phone: profile.phone ?? '',
+          avatar_url: profile.avatar_url ?? identity?.avatarUrl ?? '',
+          address: profile.address ?? '',
+          date_of_birth: profile.date_of_birth ?? '',
+          gender: profile.gender ?? null,
+          bio: profile.bio ?? '',
+        });
+      }
+      return;
     }
-  }, [profile]);
+
+    if (user && !isDirtyRef.current) {
+      setForm((prev) => ({
+        ...prev,
+        full_name: prev.full_name || identity?.fullName || '',
+        avatar_url: prev.avatar_url || identity?.avatarUrl || '',
+      }));
+    }
+  }, [profile, user, identity?.fullName, identity?.avatarUrl]);
+
+  const updateFormField = <K extends keyof ProfileUpdatePayload>(
+    key: K,
+    value: ProfileUpdatePayload[K]
+  ) => {
+    isDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSyncOrRetry = async () => {
+    setSyncing(true);
+    setFeedback(null);
+    try {
+      await refreshProfile();
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   // Async handler for handle submit.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -70,6 +119,7 @@ export function ProfilePage() {
     setSaving(true);
     try {
       await updateOwnProfile(profile.id, form);
+      isDirtyRef.current = false;
       await refreshProfile();
       setFeedback({ tone: 'success', text: authT.profile.savedSuccess });
     } catch {
@@ -84,19 +134,74 @@ export function ProfilePage() {
     return key ? authT.profile.errors[key as keyof typeof authT.profile.errors] : undefined;
   };
 
+  const displayName =
+    identity?.fullName ||
+    identity?.email ||
+    (configured ? authT.guards.loadingProfile : authT.auth.unconfiguredTitle);
+  const displayEmail =
+    identity?.email || (configured ? '—' : authT.auth.unconfiguredTitle);
+  const displayAvatar = identity?.avatarUrl ?? null;
+
   return (
     <div className="space-y-8">
       <SectionHeading as="h1" title={authT.profile.title} subtitle={authT.profile.subtitle} />
+
+      {configured && status === 'authenticated' && profileStatus === 'loading' && !profile ? (
+        <AlertBanner tone="info" title={authT.guards.loadingProfile}>
+          <p>{displayEmail !== '—' ? displayEmail : displayName}</p>
+        </AlertBanner>
+      ) : null}
+
+      {configured && status === 'authenticated' && profileStatus === 'missing' ? (
+        <AlertBanner tone="warning" title={authT.guards.profileMissingTitle}>
+          <div className="space-y-3">
+            <p>{authT.guards.profileMissingBody}</p>
+            {profileSyncReason === 'missing_rpc' ? (
+              <p className="text-xs opacity-90">{authT.guards.profileMissingRpcHint}</p>
+            ) : null}
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={syncing}
+                onClick={() => void handleSyncOrRetry()}
+              >
+                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {authT.guards.syncProfileButton}
+              </Button>
+            </div>
+          </div>
+        </AlertBanner>
+      ) : null}
+
+      {configured && status === 'authenticated' && profileStatus === 'error' ? (
+        <AlertBanner tone="error" title={authT.guards.profileErrorTitle}>
+          <div className="space-y-3">
+            <p>{authT.guards.profileErrorBody}</p>
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={syncing}
+                onClick={() => void handleSyncOrRetry()}
+              >
+                <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {authT.guards.retryButton}
+              </Button>
+            </div>
+          </div>
+        </AlertBanner>
+      ) : null}
 
       {/* Read-only authorization summary protecting privileged fields */}
       <SurfaceCard className="space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--color-border)] pb-5">
           <div className="flex items-center gap-4 min-w-0">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)]">
-              {profile?.avatar_url ? (
+              {displayAvatar ? (
                 <img
-                  src={profile.avatar_url}
-                  alt={profile.full_name}
+                  src={displayAvatar}
+                  alt={displayName}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
@@ -106,10 +211,10 @@ export function ProfilePage() {
             </div>
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-[var(--color-text)] truncate">
-                {profile?.full_name || authT.profile.accountSectionTitle}
+                {displayName}
               </h2>
               <p className="text-sm text-[var(--color-text-muted)] truncate">
-                {profile?.email || authT.auth.emailPlaceholder}
+                {displayEmail}
               </p>
             </div>
           </div>
@@ -139,13 +244,13 @@ export function ProfilePage() {
           <div>
             <dt className="text-xs text-[var(--color-text-muted)]">{authT.profile.statusLabel}</dt>
             <dd className="font-semibold text-[var(--color-text)] mt-0.5">
-              {profile ? authT.statusLabels[profile.account_status] : '—'}
+              {profile ? authT.statusLabels[profile.account_status] ?? profile.account_status : '—'}
             </dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--color-text-muted)]">{authT.profile.emailLabel}</dt>
             <dd className="font-medium text-[var(--color-text)] mt-0.5 truncate">
-              {profile?.email || '—'}
+              {displayEmail}
             </dd>
           </div>
         </dl>
@@ -168,7 +273,7 @@ export function ProfilePage() {
               id="profile-name"
               label={authT.profile.fullNameLabel}
               value={form.full_name}
-              onChange={(e) => setForm((prev) => ({ ...prev, full_name: e.target.value }))}
+              onChange={(e) => updateFormField('full_name', e.target.value)}
               error={getFieldError('full_name')}
               disabled={!configured || !profile}
               required
@@ -178,7 +283,7 @@ export function ProfilePage() {
               type="tel"
               label={authT.profile.phoneLabel}
               value={form.phone ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
+              onChange={(e) => updateFormField('phone', e.target.value)}
               error={getFieldError('phone')}
               disabled={!configured || !profile}
             />
@@ -190,7 +295,7 @@ export function ProfilePage() {
               type="date"
               label={authT.profile.dobLabel}
               value={form.date_of_birth ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, date_of_birth: e.target.value }))}
+              onChange={(e) => updateFormField('date_of_birth', e.target.value)}
               error={getFieldError('date_of_birth')}
               disabled={!configured || !profile}
             />
@@ -199,10 +304,7 @@ export function ProfilePage() {
               label={authT.profile.genderLabel}
               value={form.gender ?? ''}
               onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  gender: (e.target.value || null) as ProfileUpdatePayload['gender'],
-                }))
+                updateFormField('gender', (e.target.value || null) as ProfileUpdatePayload['gender'])
               }
               disabled={!configured || !profile}
               options={[
@@ -220,7 +322,7 @@ export function ProfilePage() {
               id="profile-address"
               label={authT.profile.addressLabel}
               value={form.address ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
+              onChange={(e) => updateFormField('address', e.target.value)}
               disabled={!configured || !profile}
             />
             <TextInput
@@ -229,7 +331,7 @@ export function ProfilePage() {
               label={authT.profile.avatarUrlLabel}
               helperText={authT.profile.avatarHelper}
               value={form.avatar_url ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, avatar_url: e.target.value }))}
+              onChange={(e) => updateFormField('avatar_url', e.target.value)}
               error={getFieldError('avatar_url')}
               disabled={!configured || !profile}
             />
@@ -239,7 +341,7 @@ export function ProfilePage() {
             id="profile-bio"
             label={authT.profile.bioLabel}
             value={form.bio ?? ''}
-            onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
+            onChange={(e) => updateFormField('bio', e.target.value)}
             error={getFieldError('bio')}
             disabled={!configured || !profile}
             rows={3}
@@ -272,7 +374,8 @@ export function ProfilePage() {
                     {m.institution?.name ?? m.institution_id}
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    {getRoleLabel(m.role_key, language)} · {authT.statusLabels[m.status]}
+                    {getRoleLabel(m.role_key, language)} ·{' '}
+                    {authT.statusLabels[m.status] ?? m.status}
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs text-[var(--color-text-secondary)]">
@@ -297,7 +400,7 @@ export function ProfilePage() {
                       {authT.profile.qualificationsLabel}: {m.qualifications}
                     </p>
                   ) : null}
-                  {m.subjects.length > 0 ? (
+                  {Array.isArray(m.subjects) && m.subjects.length > 0 ? (
                     <p>
                       {authT.profile.subjectsLabel}: {m.subjects.join(', ')}
                     </p>

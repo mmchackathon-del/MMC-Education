@@ -68,7 +68,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   // Shared hooks for language, router, auth.
   const { language, t } = useLanguage();
   const { pathname, navigate } = useRouter();
-  const { status, profile, user, signOut } = useAuth();
+  const { status, profile, identity, signOut } = useAuth();
   const authT = getAuthTranslations(language);
   const workspaceT = getWorkspaceTranslations(language);
   // Component state for sidebar open, profile menu open.
@@ -377,10 +377,17 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
                 aria-label={workspaceT.common.profileMenu}
-                className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-xs font-bold text-[var(--color-text)] hover:bg-[var(--color-accent-soft)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors"
+                className="inline-flex h-[44px] w-[44px] items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-xs font-bold text-[var(--color-text)] hover:bg-[var(--color-accent-soft)] active:bg-[var(--color-surface-hover)] cursor-pointer transition-colors"
               >
-                {isSignedIn ? (
-                  getInitials(profile?.full_name ?? user?.email)
+                {isSignedIn && identity?.avatarUrl ? (
+                  <img
+                    src={identity.avatarUrl}
+                    alt={identity.fullName || identity.email || workspaceT.common.profileMenu}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : isSignedIn ? (
+                  getInitials(identity?.fullName || identity?.email)
                 ) : (
                   <User className="h-4 w-4" aria-hidden="true" />
                 )}
@@ -392,13 +399,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   aria-label={workspaceT.common.profileMenu}
                   className="absolute right-0 mt-2 w-60 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-[var(--shadow-md)] z-50 space-y-1"
                 >
-                  {isSignedIn && (profile || user) ? (
+                  {isSignedIn && identity ? (
                     <div className="border-b border-[var(--color-border)] px-3 py-2 mb-1">
                       <p className="text-sm font-semibold text-[var(--color-text)] truncate">
-                        {profile?.full_name ?? user?.email}
+                        {identity.fullName || identity.email}
                       </p>
                       <p className="text-xs text-[var(--color-text-muted)] truncate">
-                        {profile ? getRoleLabel(profile.primary_role, language) : user?.email}
+                        {profile ? getRoleLabel(profile.primary_role, language) : identity.email}
                       </p>
                     </div>
                   ) : null}

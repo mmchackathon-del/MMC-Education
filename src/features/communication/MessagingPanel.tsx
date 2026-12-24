@@ -331,7 +331,8 @@ export function MessagingPanel({
                     >
                       <p className="text-sm font-semibold truncate">{conv.subject}</p>
                       <p className="text-xs text-[var(--color-text-muted)]">
-                        {financeCommT.communication.messaging.types[conv.conversation_type]}
+                        {financeCommT.communication.messaging.types[conv.conversation_type] ??
+                          conv.conversation_type}
                       </p>
                     </button>
                   </li>
@@ -378,7 +379,7 @@ export function MessagingPanel({
                       >
                         <p className="whitespace-pre-line">{msg.body}</p>
                         <p className="mt-1 text-[11px] opacity-80">
-                          {msg.created_at.slice(11, 16)}
+                          {msg.created_at ? msg.created_at.slice(11, 16) : ''}
                         </p>
                       </div>
                     </div>

@@ -8,6 +8,7 @@ import type {
   StudentParentLink,
   UserProfile,
 } from '../types';
+import { classifyProfileSyncError } from '../utils/authIdentity';
 import { supabase } from './supabase';
 
 /**
@@ -33,6 +34,25 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
     throw new Error('Failed to load profile.');
   }
   return (data as UserProfile | null) ?? null;
+}
+
+/**
+ * Invokes the server-verified ensure_own_profile() RPC to initialize a missing profile row
+ * strictly from auth.users metadata with least-privilege student/pending defaults.
+ */
+export async function ensureOwnProfile(): Promise<{
+  profile: UserProfile | null;
+  reason?: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed';
+}> {
+  if (!supabase) {
+    return { profile: null, reason: 'not_configured' };
+  }
+  const { data, error } = await supabase.rpc('ensure_own_profile');
+  if (error) {
+    return { profile: null, reason: classifyProfileSyncError(error) };
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return { profile: (row as UserProfile | null) ?? null };
 }
 
 /**

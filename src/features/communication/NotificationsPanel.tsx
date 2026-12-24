@@ -111,10 +111,13 @@ export function NotificationsPanel({
                   <div className="space-y-1 max-w-2xl">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
                       <span className="font-semibold text-[var(--color-text-secondary)]">
-                        {financeCommT.communication.notifications.categories[item.category]}
+                        {financeCommT.communication.notifications.categories[item.category] ??
+                          item.category}
                       </span>
                       <span>·</span>
-                      <span className="font-mono">{item.created_at.slice(0, 16).replace('T', ' ')}</span>
+                      <span className="font-mono">
+                        {item.created_at ? item.created_at.slice(0, 16).replace('T', ' ') : ''}
+                      </span>
                     </div>
                     <p className="text-sm font-bold text-[var(--color-text)]">{item.title}</p>
                     <p className="text-sm text-[var(--color-text-secondary)]">{item.body}</p>

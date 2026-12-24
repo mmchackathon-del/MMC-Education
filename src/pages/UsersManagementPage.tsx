@@ -68,14 +68,15 @@ export function UsersManagementPage() {
     }
     setLoading(true);
     try {
-      const [nextMembers, nextLinks] = await Promise.all([
+      const [membersRes, linksRes] = await Promise.allSettled([
         fetchDirectoryMembers(),
         fetchStudentParentLinks(),
       ]);
-      setMembers(nextMembers);
-      setLinks(nextLinks);
-    } catch {
-      setFeedback({ tone: 'error', text: authT.users.actionError });
+      setMembers(membersRes.status === 'fulfilled' ? membersRes.value : []);
+      setLinks(linksRes.status === 'fulfilled' ? linksRes.value : []);
+      if (membersRes.status === 'rejected' || linksRes.status === 'rejected') {
+        setFeedback({ tone: 'error', text: authT.users.actionError });
+      }
     } finally {
       setLoading(false);
     }
@@ -90,10 +91,12 @@ export function UsersManagementPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return members.filter(({ profile }) => {
-      const matchQuery =
-        !q ||
-        profile.full_name.toLowerCase().includes(q) ||
-        profile.email.toLowerCase().includes(q);
+      if (!profile) {
+        return false;
+      }
+      const nameText = (profile.full_name ?? '').toLowerCase();
+      const emailText = (profile.email ?? '').toLowerCase();
+      const matchQuery = !q || nameText.includes(q) || emailText.includes(q);
       const matchRole = roleFilter === 'all' || profile.primary_role === roleFilter;
       const matchStatus = statusFilter === 'all' || profile.account_status === statusFilter;
       return matchQuery && matchRole && matchStatus;
@@ -231,54 +234,58 @@ export function UsersManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {filtered.map(({ profile: member, memberships }) => (
-                  <tr key={member.id} className="hover:bg-[var(--color-surface-inset)]">
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-[var(--color-text)]">{member.full_name}</p>
-                      <p className="text-xs text-[var(--color-text-muted)]">{member.email}</p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <select
-                        aria-label={`${authT.users.assignRoleLabel}: ${member.full_name}`}
-                        value={member.primary_role}
-                        disabled={member.primary_role === 'super_admin' && actorRole !== 'super_admin'}
-                        onChange={(e) => void handleRoleChange(member.id, e.target.value as AppRole)}
-                        className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                      >
-                        {ALL_ROLES.map((r) => (
-                          <option
-                            key={r}
-                            value={r}
-                            disabled={r !== member.primary_role && !canAssignRole(actorRole, r)}
-                          >
-                            {getRoleLabel(r, language)}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-[var(--color-text-secondary)]">
-                      {memberships.length > 0
-                        ? memberships.map((m) => m.institution?.name ?? m.institution_id).join(', ')
-                        : '—'}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <select
-                        aria-label={`${authT.users.updateStatusLabel}: ${member.full_name}`}
-                        value={member.account_status}
-                        onChange={(e) =>
-                          void handleStatusChange(member.id, e.target.value as AccountStatus)
-                        }
-                        className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer"
-                      >
-                        {STATUS_LIST.map((s) => (
-                          <option key={s} value={s}>
-                            {authT.statusLabels[s]}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map(({ profile: member, memberships: memberInstitutions }) => {
+                  const displayMemberName = member.full_name || member.email || member.id;
+                  const safeMemberships = Array.isArray(memberInstitutions) ? memberInstitutions : [];
+                  return (
+                    <tr key={member.id} className="hover:bg-[var(--color-surface-inset)]">
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-[var(--color-text)]">{displayMemberName}</p>
+                        <p className="text-xs text-[var(--color-text-muted)]">{member.email || '—'}</p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <select
+                          aria-label={`${authT.users.assignRoleLabel}: ${displayMemberName}`}
+                          value={member.primary_role}
+                          disabled={member.primary_role === 'super_admin' && actorRole !== 'super_admin'}
+                          onChange={(e) => void handleRoleChange(member.id, e.target.value as AppRole)}
+                          className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          {ALL_ROLES.map((r) => (
+                            <option
+                              key={r}
+                              value={r}
+                              disabled={r !== member.primary_role && !canAssignRole(actorRole, r)}
+                            >
+                              {getRoleLabel(r, language)}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[var(--color-text-secondary)]">
+                        {safeMemberships.length > 0
+                          ? safeMemberships.map((m) => m.institution?.name ?? m.institution_id).join(', ')
+                          : '—'}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <select
+                          aria-label={`${authT.users.updateStatusLabel}: ${displayMemberName}`}
+                          value={member.account_status}
+                          onChange={(e) =>
+                            void handleStatusChange(member.id, e.target.value as AccountStatus)
+                          }
+                          className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text)] cursor-pointer"
+                        >
+                          {STATUS_LIST.map((s) => (
+                            <option key={s} value={s}>
+                              {authT.statusLabels[s] ?? s}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

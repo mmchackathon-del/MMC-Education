@@ -25,6 +25,7 @@ export type {
   InstitutionMembership,
   StudentParentLink,
   AuthStateStatus,
+  ProfileSyncStatus,
   ProfileUpdatePayload,
   RoleDefinition,
   DirectoryMemberRow,

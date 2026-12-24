@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
 import { useNotifications } from '../hooks/useNotifications';
 import { useRouter } from '../hooks/useRouter';
+import { getAuthTranslations } from '../locales/auth';
 import { getFinanceCommTranslations } from '../locales/financeComm';
 import {
   fetchAcademicClassesDetailed,
@@ -25,7 +26,7 @@ import type {
   InstitutionMemberRow,
   NoticeRecord,
 } from '../types';
-import { canPublishNotices } from '../utils/rbac';
+import { canPublishNotices, canViewInstitutionsWorkspace } from '../utils/rbac';
 
 /**
  * Type alias defining CommTab.
@@ -43,9 +44,10 @@ const TABS: readonly CommTab[] = ['notices', 'messaging', 'notifications'];
 export default function CommunicationPage() {
   // Shared hooks for language.
   const { language } = useLanguage();
+  const authT = getAuthTranslations(language);
   const financeCommT = getFinanceCommTranslations(language);
   // Shared hooks for auth, active institution, notifications.
-  const { status, profile, user } = useAuth();
+  const { status, profileStatus, profile, user, refreshProfile } = useAuth();
   const { search } = useRouter();
   const { activeInstitutionId, activeInstitution } = useActiveInstitution();
   const notifications = useNotifications();
@@ -53,7 +55,7 @@ export default function CommunicationPage() {
   const isConfigured = status !== 'unconfigured';
   const isPreview = status === 'unconfigured';
   const role: AppRole = profile?.primary_role ?? 'student';
-  const allowPublish = isPreview || canPublishNotices(role);
+  const allowPublish = isPreview || (Boolean(profile) && canPublishNotices(role));
 
   // Component state for active tab, notices, conversations, classes, members, loading, error.
   const [activeTab, setActiveTab] = useState<CommTab>(() => {
@@ -77,19 +79,20 @@ export default function CommunicationPage() {
     }
   }, [search]);
 
-  // Memoized callback for load workspace without masking core fetch errors.
+  // Memoized callback for loading workspace data independently so one restricted query never breaks the rest.
   const loadWorkspace = useCallback(async () => {
-    if (!isConfigured || !activeInstitutionId) {
+    if (!isConfigured || !activeInstitutionId || !profile) {
       setNotices([]);
       setConversations([]);
       setClasses([]);
       setMembers([]);
+      setLoadError(null);
       return;
     }
     setLoading(true);
     setLoadError(null);
     try {
-      const [noticeRows, convRows, classRows, memberPage] = await Promise.all([
+      const [noticeRes, convRes, classRes, memberRes] = await Promise.allSettled([
         fetchNotices(activeInstitutionId),
         fetchConversations(activeInstitutionId),
         fetchAcademicClassesDetailed(activeInstitutionId),
@@ -97,18 +100,20 @@ export default function CommunicationPage() {
           institutionId: activeInstitutionId,
           page: 1,
           pageSize: 200,
-        }).catch(() => ({ items: [], totalCount: 0, page: 1, pageSize: 200 })),
+        }),
       ]);
-      setNotices(noticeRows);
-      setConversations(convRows);
-      setClasses(classRows);
-      setMembers(memberPage.items);
-    } catch {
-      setLoadError(financeCommT.common.errorGeneric);
+      setNotices(noticeRes.status === 'fulfilled' ? noticeRes.value : []);
+      setConversations(convRes.status === 'fulfilled' ? convRes.value : []);
+      setClasses(classRes.status === 'fulfilled' ? classRes.value : []);
+      setMembers(memberRes.status === 'fulfilled' ? memberRes.value.items : []);
+
+      if (noticeRes.status === 'rejected' && convRes.status === 'rejected') {
+        setLoadError(financeCommT.common.errorGeneric);
+      }
     } finally {
       setLoading(false);
     }
-  }, [isConfigured, activeInstitutionId, financeCommT.common.errorGeneric]);
+  }, [isConfigured, activeInstitutionId, profile, financeCommT.common.errorGeneric]);
 
   // Load asynchronous data when dependencies change.
   useEffect(() => {
@@ -148,16 +153,51 @@ export default function CommunicationPage() {
         ) : null}
       </div>
 
-      {isConfigured && !activeInstitutionId ? (
+      {isConfigured && status === 'authenticated' && !profile ? (
+        <AlertBanner
+          tone={profileStatus === 'error' ? 'error' : profileStatus === 'loading' ? 'info' : 'warning'}
+          title={
+            profileStatus === 'error'
+              ? authT.guards.profileErrorTitle
+              : profileStatus === 'loading'
+                ? authT.guards.loadingProfile
+                : authT.guards.profileMissingTitle
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {profileStatus === 'error'
+                ? authT.guards.profileErrorBody
+                : profileStatus === 'loading'
+                  ? user?.email ?? ''
+                  : authT.guards.profileMissingBody}
+            </span>
+            {profileStatus !== 'loading' ? (
+              <Button type="button" size="sm" onClick={() => void refreshProfile()}>
+                {profileStatus === 'error' ? authT.guards.retryButton : authT.guards.syncProfileButton}
+              </Button>
+            ) : null}
+          </div>
+        </AlertBanner>
+      ) : isConfigured && !activeInstitutionId ? (
         <AlertBanner tone="info" title={financeCommT.common.noInstitutionTitle}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{financeCommT.common.noInstitutionBody}</span>
-            <AppLink
-              to="/dashboard/institutions"
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
-            >
-              {financeCommT.common.openInstitutions}
-            </AppLink>
+            {canViewInstitutionsWorkspace(role) ? (
+              <AppLink
+                to="/dashboard/institutions"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+              >
+                {financeCommT.common.openInstitutions}
+              </AppLink>
+            ) : (
+              <AppLink
+                to="/dashboard/profile"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]"
+              >
+                {authT.guards.goToProfile}
+              </AppLink>
+            )}
           </div>
         </AlertBanner>
       ) : null}

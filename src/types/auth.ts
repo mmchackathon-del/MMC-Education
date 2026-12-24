@@ -121,6 +121,11 @@ export type AuthStateStatus =
   | 'error';
 
 /**
+ * Tracks whether the authenticated user's DB profile row is loading, loaded, missing, or errored.
+ */
+export type ProfileSyncStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
+
+/**
  * Shape of editable non-privileged profile fields submitted by authenticated users.
  */
 export interface ProfileUpdatePayload {

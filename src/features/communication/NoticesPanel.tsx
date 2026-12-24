@@ -301,14 +301,18 @@ export function NoticesPanel({
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-[var(--color-text)]">{notice.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                      <span>{financeCommT.communication.audiences[notice.audience]}</span>
+                      <span>
+                        {financeCommT.communication.audiences[notice.audience] ?? notice.audience}
+                      </span>
                       <span>·</span>
-                      <span>{financeCommT.communication.noticeStatuses[notice.status]}</span>
+                      <span>
+                        {financeCommT.communication.noticeStatuses[notice.status] ?? notice.status}
+                      </span>
                       <span>·</span>
                       <span
-                        className={`rounded-[var(--radius-sm)] border px-2 py-0.5 font-semibold ${PRIORITY_STYLE[notice.priority]}`}
+                        className={`rounded-[var(--radius-sm)] border px-2 py-0.5 font-semibold ${PRIORITY_STYLE[notice.priority] ?? PRIORITY_STYLE.normal}`}
                       >
-                        {financeCommT.communication.priorities[notice.priority]}
+                        {financeCommT.communication.priorities[notice.priority] ?? notice.priority}
                       </span>
                     </div>
                   </div>

@@ -12,6 +12,7 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { APP_ENV } from '../config/env';
 import {
+  ensureOwnProfile,
   fetchOwnMemberships,
   fetchStudentParentLinks,
   fetchUserProfile,
@@ -21,9 +22,11 @@ import { supabase } from '../services/supabase';
 import type {
   AuthStateStatus,
   InstitutionMembership,
+  ProfileSyncStatus,
   StudentParentLink,
   UserProfile,
 } from '../types';
+import { deriveDisplayIdentity, type DisplayIdentity } from '../utils/authIdentity';
 import { isAccountAccessible } from '../utils/rbac';
 
 /**
@@ -31,10 +34,13 @@ import { isAccountAccessible } from '../utils/rbac';
  */
 interface AuthContextValue {
   status: AuthStateStatus;
+  profileStatus: ProfileSyncStatus;
+  profileSyncReason?: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed';
   configured: boolean;
   session: Session | null;
   user: User | null;
   profile: UserProfile | null;
+  identity: DisplayIdentity | null;
   memberships: InstitutionMembership[];
   linkedStudents: StudentParentLink[];
   emailVerified: boolean;
@@ -51,12 +57,19 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  * Provides deduplicated Supabase authentication state, session restoration, profile sync, and memberships.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Component state for status.
+  // Component state for status and profile resolution state.
   const [status, setStatus] = useState<AuthStateStatus>(
     APP_ENV.supabaseConfigured ? 'loading' : 'unconfigured'
   );
-  // Component state for session, profile, memberships, linked students.
+  const [profileStatus, setProfileStatus] = useState<ProfileSyncStatus>(
+    APP_ENV.supabaseConfigured ? 'loading' : 'idle'
+  );
+  const [profileSyncReason, setProfileSyncReason] = useState<
+    'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed' | undefined
+  >(undefined);
+  // Component state for session, verified user, profile, memberships, linked students.
   const [session, setSession] = useState<Session | null>(null);
+  const [verifiedUser, setVerifiedUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [memberships, setMemberships] = useState<InstitutionMembership[]>([]);
   const [linkedStudents, setLinkedStudents] = useState<StudentParentLink[]>([]);
@@ -78,7 +91,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     requestSeq.current += 1;
     lastFetchedUid.current = null;
     profileRef.current = null;
+    setVerifiedUser(null);
     setProfile(null);
+    setProfileStatus(APP_ENV.supabaseConfigured ? 'idle' : 'idle');
+    setProfileSyncReason(undefined);
     setMemberships([]);
     setLinkedStudents([]);
   }, []);
@@ -86,12 +102,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Memoized callback for load user context.
   const loadUserContext = useCallback(
     async (uid: string, force = false): Promise<UserProfile | null> => {
-      if (!force && lastFetchedUid.current === uid) {
+      if (!force && lastFetchedUid.current === uid && profileRef.current !== null) {
         return profileRef.current;
       }
       lastFetchedUid.current = uid;
       const currentSeq = ++requestSeq.current;
+      setProfileStatus('loading');
+      setProfileSyncReason(undefined);
+
       try {
+        // Verify authoritative Supabase Auth user identity (including fresh OAuth user_metadata).
+        if (supabase) {
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+          if (currentSeq !== requestSeq.current) {
+            return null;
+          }
+          if (userErr) {
+            const code = (userErr as { status?: number; code?: string }).status;
+            const errCode = (userErr as { code?: string }).code ?? '';
+            if (code === 401 || code === 403 || errCode === 'user_not_found' || errCode === 'session_not_found') {
+              clearAuthData();
+              sessionRef.current = null;
+              setSession(null);
+              setStatus('unauthenticated');
+              return null;
+            }
+          } else if (userData.user && userData.user.id === uid) {
+            setVerifiedUser(userData.user);
+          }
+        }
+
         const [profileRes, membershipsRes, linksRes] = await Promise.allSettled([
           fetchUserProfile(uid),
           fetchOwnMemberships(uid),
@@ -100,16 +140,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (currentSeq !== requestSeq.current) {
           return null;
         }
-        const nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : profileRef.current;
+
+        let nextProfile = profileRes.status === 'fulfilled' ? profileRes.value : null;
+        let nextProfileStatus: ProfileSyncStatus =
+          profileRes.status === 'rejected' ? 'error' : nextProfile ? 'ready' : 'missing';
+        let nextSyncReason: 'not_configured' | 'missing_rpc' | 'permission_denied' | 'failed' | undefined;
+
+        // Automatically initialize missing profile row for authenticated users (e.g. Google OAuth)
+        // via server-verified ensure_own_profile() RPC without overwriting existing edits.
+        if (profileRes.status === 'fulfilled' && !nextProfile) {
+          const ensured = await ensureOwnProfile();
+          if (currentSeq !== requestSeq.current) {
+            return null;
+          }
+          if (ensured.profile) {
+            nextProfile = ensured.profile;
+            nextProfileStatus = 'ready';
+          } else {
+            nextSyncReason = ensured.reason;
+            nextProfileStatus = ensured.reason === 'permission_denied' || ensured.reason === 'failed'
+              ? 'error'
+              : 'missing';
+          }
+        } else if (profileRes.status === 'rejected') {
+          nextProfile = profileRef.current;
+          nextSyncReason = 'failed';
+          nextProfileStatus = nextProfile ? 'ready' : 'error';
+        }
+
         const nextMemberships = membershipsRes.status === 'fulfilled' ? membershipsRes.value : [];
         const nextLinks = linksRes.status === 'fulfilled' ? linksRes.value : [];
 
         setProfile(nextProfile ?? null);
+        setProfileStatus(nextProfileStatus);
+        setProfileSyncReason(nextSyncReason);
         setMemberships(nextMemberships);
         setLinkedStudents(nextLinks.filter((l) => l.parent_user_id === uid));
 
-        // If the profile fetch failed, allow a subsequent retry while keeping the active session signed in.
-        if (profileRes.status === 'rejected') {
+        // If the profile fetch/init did not produce a ready row, allow a subsequent retry.
+        if (!nextProfile) {
           lastFetchedUid.current = null;
         }
 
@@ -122,19 +191,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         if (currentSeq === requestSeq.current) {
           lastFetchedUid.current = null;
+          setProfileStatus(profileRef.current ? 'ready' : 'error');
+          setProfileSyncReason('failed');
           // Preserve authenticated state whenever a valid Supabase session is active.
           setStatus(sessionRef.current?.user ? 'authenticated' : 'error');
         }
         return null;
       }
     },
-    []
+    [clearAuthData]
   );
 
   // Subscribe once to Supabase auth state changes without triggering redundant fetches.
   useEffect(() => {
     if (!supabase) {
       setStatus('unconfigured');
+      setProfileStatus('idle');
       return undefined;
     }
 
@@ -154,6 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionRef.current = data.session;
       setSession(data.session);
       if (data.session?.user) {
+        setVerifiedUser(data.session.user);
         void loadUserContext(data.session.user.id);
       } else {
         clearAuthData();
@@ -168,6 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionRef.current = nextSession;
       setSession(nextSession);
       if (nextSession?.user) {
+        setVerifiedUser(nextSession.user);
         const shouldForce =
           event === 'USER_UPDATED' || lastFetchedUid.current !== nextSession.user.id;
         void loadUserContext(nextSession.user.id, shouldForce);
@@ -204,21 +278,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus(APP_ENV.supabaseConfigured ? 'unauthenticated' : 'unconfigured');
   }, [clearAuthData]);
 
+  const activeUser = verifiedUser ?? session?.user ?? null;
+  const identity = useMemo(
+    () => deriveDisplayIdentity(profile, activeUser),
+    [profile, activeUser]
+  );
+
   // Memoize value across renders.
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
+      profileStatus,
+      profileSyncReason,
       configured: APP_ENV.supabaseConfigured,
       session,
-      user: session?.user ?? null,
+      user: activeUser,
       profile,
+      identity,
       memberships,
       linkedStudents,
-      emailVerified: Boolean(session?.user?.email_confirmed_at),
+      emailVerified: Boolean(activeUser?.email_confirmed_at),
       refreshProfile,
       signOut,
     }),
-    [status, session, profile, memberships, linkedStudents, refreshProfile, signOut]
+    [
+      status,
+      profileStatus,
+      profileSyncReason,
+      session,
+      activeUser,
+      profile,
+      identity,
+      memberships,
+      linkedStudents,
+      refreshProfile,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

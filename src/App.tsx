@@ -202,7 +202,11 @@ function AppRoutes() {
       case '/auth/callback':
         return <AuthCallbackPage />;
       case '/dashboard':
-        return <DashboardOverviewPage />;
+        return (
+          <ProtectedRoute allowUnconfiguredPreview>
+            <DashboardOverviewPage />
+          </ProtectedRoute>
+        );
       case '/dashboard/institutions':
         return (
           <ProtectedRoute
